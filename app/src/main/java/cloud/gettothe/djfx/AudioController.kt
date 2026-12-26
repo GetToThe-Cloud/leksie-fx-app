@@ -299,8 +299,12 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
 
     fun tapTempo(value: Int) {
         val bpm = value.coerceIn(40, 240)
-        beatTracker.setManualBpm(bpm, alignAtCurrentFrame = true)
-        _state.update { it.copy(bpm = bpm, manualTempo = true, beatPhase = 0f, phaseKnown = true, beatConfidence = 1f) }
+        val aligned = _state.value.engineState == EngineState.RUNNING && !_state.value.testMode
+        beatTracker.setManualBpm(bpm, alignAtCurrentFrame = aligned)
+        _state.update {
+            it.copy(bpm = bpm, manualTempo = true, beatPhase = 0f,
+                phaseKnown = aligned, beatConfidence = if (aligned) 1f else 0f)
+        }
         NativeAudio.nativeSetBpm(nativeHandle, bpm)
         syncFx(_state.value)
     }
