@@ -38,14 +38,14 @@ void BuildupCore::beginBlock(int bpm) noexcept {
     progress_ = requestedProgress_.load(std::memory_order_relaxed);
     const float intensity = requestedIntensity_.load(std::memory_order_relaxed);
     targetLevel_ = enabled ? progress_ * intensity : 0.0f;
-    const float cutoff = 250.0f + progress_ * 5_000.0f;
+    const float cutoff = 250.0f + progress_ * 5000.0f;
     filterAlpha_ = 1.0f - std::exp(-2.0f * kPi * cutoff / static_cast<float>(sampleRate_));
     const int rollSubdivision = 2 << std::min(3, static_cast<int>(progress_ * 4.0f));
     const float beatFrames = static_cast<float>(sampleRate_) * 60.0f /
                              static_cast<float>(std::clamp(bpm, 40, 240));
     rollPeriodFrames_ = std::max<std::size_t>(
         1U, static_cast<std::size_t>(beatFrames / static_cast<float>(rollSubdivision)));
-    const float riserFrequency = 90.0f + progress_ * 1_300.0f;
+    const float riserFrequency = 90.0f + progress_ * 1300.0f;
     oscillatorIncrement_ = riserFrequency / static_cast<float>(sampleRate_);
 }
 
