@@ -229,7 +229,13 @@ private fun PageButton(label: String, selected: Boolean, onClick: () -> Unit, mo
 }
 
 @Composable
-private fun Header(state: PerformanceState, onBpm: (Int) -> Unit, onTap: (Int) -> Unit) {
+private fun Header(
+    state: PerformanceState,
+    onBpm: (Int) -> Unit,
+    onTap: (Int) -> Unit,
+    onAutoTempo: () -> Unit,
+    onScaleTempo: (Float) -> Unit,
+) {
     var bpmText by remember { mutableStateOf(state.bpm.toString()) }
     var tapTempo by remember { mutableStateOf(TapTempo()) }
     LaunchedEffect(state.bpm) { bpmText = state.bpm.toString() }
@@ -263,7 +269,14 @@ private fun Header(state: PerformanceState, onBpm: (Int) -> Unit, onTap: (Int) -
         MeterBlock("OUTPUT", state.outputPeak, state.outputRms, state.engineState == EngineState.RUNNING)
         if (state.page == PerformancePage.FULL_FX) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("BPM · MANUAL", color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
+                Text(
+                    when {
+                        state.manualTempo -> "BPM · MANUAL"
+                        state.detectedBpm != null -> "BPM · DETECTED"
+                        else -> "BPM · UNKNOWN"
+                    },
+                    color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
                         value = bpmText,
@@ -282,6 +295,27 @@ private fun Header(state: PerformanceState, onBpm: (Int) -> Unit, onTap: (Int) -
                         colors = ButtonDefaults.buttonColors(containerColor = PanelRaised, contentColor = Amber),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
                     ) { Text("TAP", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = onAutoTempo,
+                        enabled = state.detectedBpm != null,
+                        modifier = Modifier.height(48.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+                    ) { Text("AUTO", color = if (state.manualTempo) TextMuted else Teal) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedButton(onClick = { onScaleTempo(0.5f) }, modifier = Modifier.height(34.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                        Text("½", color = TextMain, fontSize = 11.sp)
+                    }
+                    OutlinedButton(onClick = { onScaleTempo(2f) }, modifier = Modifier.height(34.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+                        Text("2×", color = TextMain, fontSize = 11.sp)
+                    }
+                    Text(
+                        if (state.phaseKnown) "PHASE \${(state.beatPhase * 100).roundToInt()}% · \${(state.beatConfidence * 100).roundToInt()}% CONF"
+                        else "PHASE UNKNOWN",
+                        color = if (state.phaseKnown) Teal else TextMuted, fontSize = 9.sp,
+                    )
                 }
             }
         }
