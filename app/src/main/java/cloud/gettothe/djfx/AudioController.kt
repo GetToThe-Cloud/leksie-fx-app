@@ -194,7 +194,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                 }
                 audioManager.abandonAudioFocusRequest(focusRequest)
             } else {
-                NativeAudio.nativeSetPanicMute(nativeHandle, _state.value.panicMuted)
+                NativeAudio.nativePanicMute(nativeHandle, _state.value.panicMuted)
                 _state.update { it.copy(engineState = EngineState.RUNNING, error = null) }
             }
         }
