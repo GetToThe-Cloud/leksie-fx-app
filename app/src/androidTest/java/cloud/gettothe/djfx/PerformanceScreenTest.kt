@@ -2,11 +2,12 @@ package cloud.gettothe.djfx
 
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -43,15 +44,15 @@ class PerformanceScreenTest {
 
         composeRule.onNodeWithTag("pad-layout-4").performClick()
         composeRule.onNodeWithTag("pad-4").assertIsDisplayed()
-        composeRule.onNodeWithTag("pad-5").assertDoesNotExist()
+        assertTagDoesNotExist("pad-5")
         composeRule.onNodeWithTag("pad-page-next").performClick()
         composeRule.onNodeWithTag("pad-5").assertIsDisplayed()
         composeRule.onNodeWithTag("pad-8").assertIsDisplayed()
-        composeRule.onNodeWithTag("pad-9").assertDoesNotExist()
+        assertTagDoesNotExist("pad-9")
 
         composeRule.onNodeWithTag("pad-layout-8").performClick()
         composeRule.onNodeWithTag("pad-8").assertIsDisplayed()
-        composeRule.onNodeWithTag("pad-9").assertDoesNotExist()
+        assertTagDoesNotExist("pad-9")
         composeRule.onNodeWithTag("pad-page-next").performClick()
         composeRule.onNodeWithTag("pad-9").assertIsDisplayed()
         composeRule.onNodeWithTag("pad-16").assertIsDisplayed()
@@ -60,13 +61,19 @@ class PerformanceScreenTest {
     @Test
     fun samplerEditModeOpensPerPadControls() {
         composeRule.onNodeWithText("SAMPLER").performClick()
-        composeRule.onNodeWithTag("input-meter").assertDoesNotExist()
-        composeRule.onNodeWithTag("bpm-field").assertDoesNotExist()
+        assertTagDoesNotExist("input-meter")
+        assertTagDoesNotExist("bpm-field")
         composeRule.onNodeWithTag("edit-mode").performClick()
         composeRule.onNodeWithTag("edit-pad").performClick()
         composeRule.onNodeWithText("EDIT PAD 1").assertIsDisplayed()
         composeRule.onNodeWithText("TRIM START").assertIsDisplayed()
         composeRule.onNodeWithText("FADE OUT").assertIsDisplayed()
     }
-}
 
+    private fun assertTagDoesNotExist(testTag: String) {
+        assertTrue(
+            "Expected no node with test tag '$testTag'",
+            composeRule.onAllNodesWithTag(testTag).fetchSemanticsNodes().isEmpty(),
+        )
+    }
+}
