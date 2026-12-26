@@ -1,8 +1,5 @@
 package cloud.gettothe.djfx
 
-import kotlin.math.max
-import kotlin.math.min
-
 internal data class BuildupMacroState(
     val armed: Boolean = false,
     val running: Boolean = false,
