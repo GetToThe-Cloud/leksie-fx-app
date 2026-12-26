@@ -389,8 +389,9 @@ private fun RoutePanel(
 ) {
     PanelCard("DEVICE ROUTE", "USB input and output are selected explicitly") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DevicePicker("INPUT", state.inputs, state.selectedInputId, onSelectInput, Modifier.weight(1f))
-            DevicePicker("OUTPUT", state.outputs, state.selectedOutputId, onSelectOutput, Modifier.weight(1f))
+            val routeEditable = state.engineState != EngineState.STARTING && state.engineState != EngineState.RUNNING
+            DevicePicker("INPUT", state.inputs, state.selectedInputId, onSelectInput, Modifier.weight(1f), enabled = routeEditable)
+            DevicePicker("OUTPUT", state.outputs, state.selectedOutputId, onSelectOutput, Modifier.weight(1f), enabled = routeEditable)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -430,13 +431,14 @@ private fun DevicePicker(
     selectedId: Int?,
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selected = choices.firstOrNull { it.id == selectedId }
     Column(modifier) {
         Text(label, color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 Text(selected?.label ?: "NO DEVICE", color = if (selected == null) Red else TextMain, fontSize = 12.sp, maxLines = 1)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -444,6 +446,7 @@ private fun DevicePicker(
                     DropdownMenuItem(
                         text = { Text(option.label, color = TextMain) },
                         onClick = { expanded = false; onSelected(option.id) },
+                        enabled = enabled,
                     )
                 }
                 if (choices.isEmpty()) DropdownMenuItem(text = { Text("No audio devices detected") }, onClick = { expanded = false }, enabled = false)
