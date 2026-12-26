@@ -302,7 +302,7 @@ private fun Header(
                         enabled = state.detectedBpm != null,
                         modifier = Modifier.height(48.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
-                    ) { Text("AUTO", color = if (state.manualTempo) TextMuted else Teal) }
+                    ) { Text(if (state.detectedBpm != null) "AUTO ${state.detectedBpm}" else "AUTO", color = if (state.manualTempo) TextMuted else Teal) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     OutlinedButton(onClick = { onScaleTempo(0.5f) }, modifier = Modifier.height(34.dp),
