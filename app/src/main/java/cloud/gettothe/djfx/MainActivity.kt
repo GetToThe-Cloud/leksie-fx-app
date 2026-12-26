@@ -29,9 +29,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by audioController.state.collectAsState()
             var sampleTarget by remember { mutableIntStateOf(state.selectedPad) }
+            var sampleTargetBankId by remember { mutableStateOf(state.activeBankId) }
+            var exportBankId by remember { mutableStateOf(state.activeBankId) }
             var confirmReplace by remember { mutableStateOf(false) }
             val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (uri != null) audioController.importSample(sampleTarget, uri)
+                if (uri != null) audioController.importSample(sampleTargetBankId, sampleTarget, uri)
+            }
+            val bankImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) audioController.importBank(uri)
+            }
+            val bankExporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BankArchive.MIME_TYPE)) { uri ->
+                if (uri != null) audioController.exportBank(exportBankId, uri)
             }
             val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) audioController.startLive()
@@ -88,11 +96,32 @@ class MainActivity : ComponentActivity() {
                 onOutputGain = audioController::setOutputGain,
                 onSelectPad = audioController::selectPad,
                 onTriggerPad = audioController::triggerPad,
+                onReleasePad = audioController::releasePad,
                 onStopSamples = audioController::stopAllSamples,
-                onLoadSample = { index ->
+                onLoadSample = { bankId, index ->
+                    sampleTargetBankId = bankId
                     sampleTarget = index
-                    if (state.pads.getOrNull(index)?.loaded == true) confirmReplace = true
+                    val pad = state.banks.firstOrNull { it.id == bankId }?.pads?.getOrNull(index)
+                    if (pad?.sourceUri != null) confirmReplace = true
                     else audioPicker.launch(arrayOf("audio/*"))
+                },
+                onClearSample = audioController::clearPad,
+                onSetPage = audioController::selectPage,
+                onSetPadLayout = audioController::setPadLayout,
+                onSetPadPage = audioController::setPadPage,
+                onSetEditMode = audioController::setEditMode,
+                onSelectBank = audioController::selectBank,
+                onCreateBank = audioController::createBank,
+                onRenameBank = audioController::renameBank,
+                onDeleteBank = audioController::deleteBank,
+                onSetPadConfig = audioController::setPadConfig,
+                onDucking = audioController::setDucking,
+                onImportBank = { bankImporter.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) },
+                onExportBank = { bankId ->
+                    exportBankId = bankId
+                    val name = state.banks.firstOrNull { it.id == bankId }?.name ?: "bank"
+                    val safeName = name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                    bankExporter.launch("djfx-${safeName.ifBlank { "bank" }}.zip")
                 },
             )
         }
@@ -108,3 +137,4 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 }
+

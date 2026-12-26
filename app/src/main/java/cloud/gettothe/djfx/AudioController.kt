@@ -12,11 +12,14 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.ContextCompat
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,18 +30,12 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 
 internal data class DeviceOption(
     val id: Int,
     val label: String,
     val isUsb: Boolean,
-)
-
-internal data class PadInfo(
-    val index: Int,
-    val name: String,
-    val loaded: Boolean = false,
-    val loading: Boolean = false,
 )
 
 internal data class StreamDiagnostics(
@@ -59,6 +56,17 @@ internal data class StreamDiagnostics(
 
 internal enum class EngineState { STOPPED, STARTING, RUNNING, ERROR }
 
+private data class StoredSampler(
+    val banks: List<SamplerBank>,
+    val activeBankId: String,
+    val padLayout: Int,
+    val sampleGain: Float,
+    val duckingEnabled: Boolean,
+    val duckingDepthDb: Float,
+    val duckingAttackMs: Float,
+    val duckingReleaseMs: Float,
+)
+
 internal data class PerformanceState(
     val inputs: List<DeviceOption> = emptyList(),
     val outputs: List<DeviceOption> = emptyList(),
@@ -72,9 +80,22 @@ internal data class PerformanceState(
     val inputRms: Float = 0f,
     val outputPeak: Float = 0f,
     val outputRms: Float = 0f,
-    val pads: List<PadInfo> = (0 until 16).map { PadInfo(it, "PAD %02d".format(it + 1)) },
+    val banks: List<SamplerBank> = defaultBanks(),
+    val activeBankId: String = "party",
+    val pads: List<PadInfo> = defaultPads(),
     val selectedPad: Int = 0,
+    val page: PerformancePage = PerformancePage.FULL_FX,
+    val padLayout: Int = 16,
+    val padPage: Int = 0,
+    val editMode: Boolean = false,
     val sampleGain: Float = 0.7f,
+    val samplePeak: Float = 0f,
+    val sampleRms: Float = 0f,
+    val padProgress: List<Float> = List(16) { -1f },
+    val duckingEnabled: Boolean = false,
+    val duckingDepthDb: Float = 6f,
+    val duckingAttackMs: Float = 10f,
+    val duckingReleaseMs: Float = 180f,
     val outputGain: Float = 0.25f,
     val effect: Int = 2,
     val wet: Float = 0.35f,
@@ -88,15 +109,31 @@ internal data class PerformanceState(
 internal class AudioController(context: Context) : AudioDeviceCallback(), AudioManager.OnAudioFocusChangeListener {
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
-    private val prefs = appContext.getSharedPreferences("sample-bank-v1", Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences("sample-bank-v2", Context.MODE_PRIVATE)
+    private val legacyPrefs = appContext.getSharedPreferences("sample-bank-v1", Context.MODE_PRIVATE)
     private val decoder = SampleDecoder(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val nativeHandle = NativeAudio.nativeCreate()
     private val commandExecutor = Executors.newSingleThreadExecutor()
     private val pollExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
     private val generation = AtomicInteger(0)
+    private val bankLoadGeneration = AtomicInteger(0)
     private val routeErrorQueued = AtomicBoolean(false)
-    private val _state = MutableStateFlow(PerformanceState())
+    private val storedSampler = loadStoredSampler()
+    private val initialBanks = markActiveBankLoading(storedSampler.banks, storedSampler.activeBankId)
+    private val _state = MutableStateFlow(
+        PerformanceState(
+            banks = initialBanks,
+            activeBankId = storedSampler.activeBankId,
+            pads = initialBanks.first { it.id == storedSampler.activeBankId }.pads,
+            padLayout = storedSampler.padLayout,
+            sampleGain = storedSampler.sampleGain,
+            duckingEnabled = storedSampler.duckingEnabled,
+            duckingDepthDb = storedSampler.duckingDepthDb,
+            duckingAttackMs = storedSampler.duckingAttackMs,
+            duckingReleaseMs = storedSampler.duckingReleaseMs,
+        ),
+    )
     val state: StateFlow<PerformanceState> = _state.asStateFlow()
 
     private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
@@ -113,7 +150,8 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         audioManager.registerAudioDeviceCallback(this, Handler(Looper.getMainLooper()))
         refreshDevices()
         pollExecutor.scheduleAtFixedRate(::pollNativeState, 0, 100, TimeUnit.MILLISECONDS)
-        restoreSamples()
+        persistSampler()
+        loadSelectedBankSamples()
     }
 
     override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshDevices()
@@ -168,7 +206,10 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     private fun startRoute(inputDeviceId: Int, outputDeviceId: Int, testMode: Boolean) {
         val token = generation.incrementAndGet()
         routeErrorQueued.set(false)
-        _state.update { it.copy(engineState = EngineState.STARTING, error = null, diagnostics = null, testMode = testMode) }
+        _state.update {
+            it.copy(engineState = EngineState.STARTING, error = null, diagnostics = null,
+                testMode = testMode, padProgress = List(16) { -1f })
+        }
         val focus = audioManager.requestAudioFocus(focusRequest)
         if (focus != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             _state.update { it.copy(engineState = EngineState.ERROR, error = "Android did not grant audio focus.") }
@@ -177,6 +218,11 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         commandExecutor.execute {
             if (token != generation.get()) return@execute
             NativeAudio.nativeSetOutputGain(nativeHandle, _state.value.outputGain)
+            NativeAudio.nativeSetSampleGain(nativeHandle, _state.value.sampleGain)
+            NativeAudio.nativeSetBpm(nativeHandle, _state.value.bpm)
+            NativeAudio.nativeSetDucking(nativeHandle, _state.value.duckingEnabled,
+                _state.value.duckingDepthDb, _state.value.duckingAttackMs, _state.value.duckingReleaseMs)
+            _state.value.pads.forEach(::syncNativePadConfig)
             NativeAudio.nativeSetFx(
                 nativeHandle,
                 _state.value.effect,
@@ -204,14 +250,14 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         generation.incrementAndGet()
         commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
         audioManager.abandonAudioFocusRequest(focusRequest)
-        _state.update { it.copy(engineState = EngineState.STOPPED, diagnostics = null) }
+        _state.update { it.copy(engineState = EngineState.STOPPED, diagnostics = null, padProgress = List(16) { -1f }) }
     }
 
     private fun stopWithMessage(message: String) {
         generation.incrementAndGet()
         commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
         audioManager.abandonAudioFocusRequest(focusRequest)
-        _state.update { it.copy(engineState = EngineState.ERROR, diagnostics = null, error = message) }
+        _state.update { it.copy(engineState = EngineState.ERROR, diagnostics = null, error = message, padProgress = List(16) { -1f }) }
     }
 
     fun setEffect(effect: Int) = updateFx { it.copy(effect = effect.coerceIn(0, 2)) }
@@ -222,6 +268,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     fun setBpm(value: Int) {
         val bpm = value.coerceIn(40, 240)
         _state.update { it.copy(bpm = bpm) }
+        NativeAudio.nativeSetBpm(nativeHandle, bpm)
         syncFx(_state.value)
     }
 
@@ -240,6 +287,42 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         val safe = value.coerceIn(0f, 1f)
         _state.update { it.copy(sampleGain = safe) }
         NativeAudio.nativeSetSampleGain(nativeHandle, safe)
+        persistSampler()
+    }
+
+    fun setDucking(enabled: Boolean, depthDb: Float, attackMs: Float, releaseMs: Float) {
+        _state.update {
+            it.copy(
+                duckingEnabled = enabled,
+                duckingDepthDb = depthDb.coerceIn(0f, 18f),
+                duckingAttackMs = attackMs.coerceIn(1f, 250f),
+                duckingReleaseMs = releaseMs.coerceIn(10f, 1000f),
+            )
+        }
+        val current = _state.value
+        NativeAudio.nativeSetDucking(nativeHandle, current.duckingEnabled, current.duckingDepthDb,
+            current.duckingAttackMs, current.duckingReleaseMs)
+        persistSampler()
+    }
+
+    fun selectPage(page: PerformancePage) {
+        _state.update { it.copy(page = page) }
+    }
+
+    fun setPadLayout(layout: Int) {
+        if (layout !in setOf(4, 8, 16)) return
+        _state.update { it.copy(padLayout = layout, padPage = 0) }
+        persistSampler()
+    }
+
+    fun setPadPage(page: Int) {
+        val current = _state.value
+        val lastPage = (16 + current.padLayout - 1) / current.padLayout - 1
+        _state.update { it.copy(padPage = page.coerceIn(0, lastPage)) }
+    }
+
+    fun setEditMode(enabled: Boolean) {
+        _state.update { it.copy(editMode = enabled) }
     }
 
     fun setOutputGain(value: Float) {
@@ -254,19 +337,96 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
 
     fun triggerPad(index: Int) {
         if (_state.value.engineState == EngineState.RUNNING && index in 0..15) {
-            NativeAudio.nativeTrigger(nativeHandle, index)
+            commandExecutor.execute { NativeAudio.nativeTrigger(nativeHandle, index) }
         }
+    }
+
+    fun releasePad(index: Int) {
+        if (index in 0..15) commandExecutor.execute { NativeAudio.nativeRelease(nativeHandle, index) }
     }
 
     fun stopAllSamples() {
-        NativeAudio.nativeStopSamples(nativeHandle)
+        commandExecutor.execute { NativeAudio.nativeStopSamples(nativeHandle) }
     }
 
-    fun importSample(index: Int, uri: Uri) {
+    fun setPadConfig(bankId: String, index: Int, edited: PadInfo) {
         if (index !in 0..15) return
-        _state.update { current ->
-            current.copy(pads = current.pads.map { if (it.index == index) it.copy(loading = true) else it })
+        updateBankPad(bankId, index) { current ->
+            edited.copy(index = index, loaded = current.loaded, loading = current.loading,
+                sourceUri = current.sourceUri).normalized()
         }
+    }
+
+    fun clearPad(bankId: String, index: Int) {
+        if (index !in 0..15 || _state.value.banks.none { it.id == bankId }) return
+        val active = _state.value.activeBankId == bankId
+        updateBankPad(bankId, index) { it.copy(sourceUri = null, loaded = false, loading = false) }
+        if (active) commandExecutor.execute { NativeAudio.nativeClearSample(nativeHandle, index) }
+    }
+
+    fun renameBank(bankId: String, name: String) {
+        val safeName = name.trim().replace(Regex("\\s+"), " ").take(24)
+        if (safeName.isBlank()) return
+        _state.update { current ->
+            current.copy(banks = current.banks.map { if (it.id == bankId) it.copy(name = safeName) else it })
+        }
+        persistSampler()
+    }
+
+    fun createBank() {
+        val current = _state.value
+        if (current.banks.size >= MAX_BANKS) {
+            _state.update { it.copy(error = "A maximum of $MAX_BANKS banks is supported. Delete a bank before adding another.") }
+            return
+        }
+        val bank = SamplerBank(UUID.randomUUID().toString(), "CUSTOM ${current.banks.size + 1}")
+        _state.update { it.copy(banks = it.banks + bank) }
+        persistSampler()
+        selectBank(bank.id)
+    }
+
+    fun deleteBank(bankId: String) {
+        val current = _state.value
+        if (current.banks.size <= 1 || current.banks.none { it.id == bankId }) return
+        val remaining = current.banks.filterNot { it.id == bankId }
+        val nextId = if (current.activeBankId == bankId) remaining.first().id else current.activeBankId
+        _state.update { it.copy(banks = remaining, activeBankId = nextId, pads = remaining.first { bank -> bank.id == nextId }.pads) }
+        persistSampler()
+        if (current.activeBankId == bankId) activateBank(nextId)
+        val oldDirectory = File(appContext.filesDir, "sample-banks/$bankId")
+        scope.launch(Dispatchers.IO) { oldDirectory.deleteRecursively() }
+    }
+
+    fun selectBank(bankId: String) {
+        if (_state.value.activeBankId == bankId) return
+        if (_state.value.banks.none { it.id == bankId }) return
+        _state.update { current ->
+            val bank = current.banks.first { it.id == bankId }
+            current.copy(activeBankId = bankId, pads = bank.pads, selectedPad = 0, padPage = 0)
+        }
+        persistSampler()
+        activateBank(bankId)
+    }
+
+    private fun activateBank(bankId: String) {
+        val token = bankLoadGeneration.incrementAndGet()
+        val bank = _state.value.banks.firstOrNull { it.id == bankId } ?: return
+        val prepared = bank.copy(pads = bank.pads.map { it.copy(loaded = false, loading = it.sourceUri != null) })
+        _state.update { current ->
+            val banks = current.banks.map { if (it.id == bankId) prepared else it }
+            current.copy(banks = banks, pads = prepared.pads, activeBankId = bankId)
+        }
+        commandExecutor.execute {
+            for (index in 0..15) NativeAudio.nativeClearSample(nativeHandle, index)
+        }
+        loadBankSamples(bankId, token)
+        persistSampler()
+    }
+
+    fun importSample(bankId: String, index: Int, uri: Uri) {
+        if (index !in 0..15 || _state.value.banks.none { it.id == bankId }) return
+        val oldPad = _state.value.banks.first { it.id == bankId }.pads[index]
+        updateBankPad(bankId, index) { it.copy(loaded = false, loading = true) }
         scope.launch {
             try {
                 try {
@@ -275,54 +435,263 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                         android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
                     )
                 } catch (_: SecurityException) {
-                    // Some providers grant a transient URI; its sample remains loaded for this process.
+                    // Some providers grant a transient URI; keep the decoder failure visible after restart.
                 }
                 val decoded = withContext(Dispatchers.IO) { decoder.decode(uri) }
-                val accepted = NativeAudio.nativeLoadSample(nativeHandle, index, decoded.pcm48kStereo)
-                require(accepted) { "Sample could not be loaded. Use a valid stereo or mono audio file under 10 seconds." }
-                prefs.edit().putString("pad.$index.uri", uri.toString()).putString("pad.$index.name", decoded.name).apply()
-                _state.update { current ->
-                    current.copy(
-                        pads = current.pads.map {
-                            if (it.index == index) it.copy(name = decoded.name.take(28), loaded = true, loading = false) else it
-                        },
-                        error = null,
-                    )
+                val active = _state.value.activeBankId == bankId
+                if (active) {
+                    syncNativePadConfig(oldPad)
+                    require(loadNativeSample(index, decoded.pcm48kStereo)) {
+                        "Sample could not be loaded. Use a valid mono or stereo file under 10 seconds."
+                    }
                 }
-            } catch (failure: Exception) {
-                _state.update { current ->
+                updateBankPad(bankId, index) { current ->
                     current.copy(
-                        pads = current.pads.map { if (it.index == index) it.copy(loading = false) else it },
-                        error = failure.message ?: "The selected audio could not be decoded.",
-                    )
+                        name = if (current.name.startsWith("PAD ")) decoded.name.take(28) else current.name,
+                        sourceUri = uri.toString(), loaded = active, loading = false,
+                    ).normalized()
+                }
+                _state.update { it.copy(error = null) }
+            } catch (failure: Exception) {
+                updateBankPad(bankId, index) { oldPad.copy(loading = false) }
+                _state.update { it.copy(error = failure.message ?: "The selected audio could not be decoded.") }
+            }
+        }
+    }
+
+    private fun loadSelectedBankSamples() {
+        val bankId = _state.value.activeBankId
+        val token = bankLoadGeneration.incrementAndGet()
+        loadBankSamples(bankId, token)
+    }
+
+    private fun loadBankSamples(bankId: String, token: Int) {
+        scope.launch {
+            val bank = _state.value.banks.firstOrNull { it.id == bankId } ?: return@launch
+            for (pad in bank.pads) {
+                if (token != bankLoadGeneration.get()) return@launch
+                val uriText = pad.sourceUri ?: continue
+                try {
+                    val decoded = withContext(Dispatchers.IO) { decoder.decode(Uri.parse(uriText)) }
+                    if (token != bankLoadGeneration.get()) return@launch
+                    syncNativePadConfig(pad)
+                    require(loadNativeSample(pad.index, decoded.pcm48kStereo)) {
+                        "Sample engine memory is full. Stop playback and try again."
+                    }
+                    updateBankPad(bankId, pad.index) { it.copy(loaded = true, loading = false) }
+                } catch (failure: Exception) {
+                    if (token != bankLoadGeneration.get()) return@launch
+                    updateBankPad(bankId, pad.index) { it.copy(loaded = false, loading = false) }
+                    _state.update { it.copy(error = "${pad.name}: ${failure.message ?: "sample file is unavailable"}") }
                 }
             }
         }
     }
 
-    private fun restoreSamples() {
-        scope.launch {
-            for (index in 0..15) {
-                val uriText = prefs.getString("pad.$index.uri", null) ?: continue
-                val uri = Uri.parse(uriText)
-                val name = prefs.getString("pad.$index.name", "Sample") ?: "Sample"
-                _state.update { current ->
-                    current.copy(pads = current.pads.map { if (it.index == index) it.copy(name = name.take(28), loading = true) else it })
-                }
-                try {
-                    val decoded = withContext(Dispatchers.IO) { decoder.decode(uri) }
-                    val loaded = NativeAudio.nativeLoadSample(nativeHandle, index, decoded.pcm48kStereo)
-                    require(loaded) { "Sample bank memory limit reached. Restart the app before replacing more files." }
-                    _state.update { current ->
-                        current.copy(pads = current.pads.map { if (it.index == index) it.copy(name = name.take(28), loaded = true, loading = false) else it })
-                    }
-                } catch (_: Exception) {
-                    _state.update { current ->
-                        current.copy(pads = current.pads.map { if (it.index == index) it.copy(loading = false, loaded = false, name = "MISSING FILE") else it })
-                    }
-                }
+    private suspend fun loadNativeSample(index: Int, pcm: FloatArray): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            commandExecutor.execute {
+                val loaded = NativeAudio.nativeLoadSample(nativeHandle, index, pcm)
+                if (continuation.isActive) continuation.resume(loaded)
             }
         }
+
+    fun exportBank(bankId: String, uri: Uri) {
+        val bank = _state.value.banks.firstOrNull { it.id == bankId } ?: return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val output = appContext.contentResolver.openOutputStream(uri, "wt")
+                        ?: error("The selected destination could not be opened")
+                    output.use { stream ->
+                        BankArchive.write(stream, bank) { audioUri ->
+                            appContext.contentResolver.openInputStream(Uri.parse(audioUri))
+                                ?: error("A sample file for ${bank.name} is missing")
+                        }
+                    }
+                }
+                _state.update { it.copy(error = null) }
+            } catch (failure: Exception) {
+                _state.update { it.copy(error = failure.message ?: "The bank could not be exported") }
+            }
+        }
+    }
+
+    fun importBank(uri: Uri) {
+        scope.launch {
+            val stagingId = UUID.randomUUID().toString()
+            val stagingDirectory = File(appContext.filesDir, "sample-banks/.import-$stagingId")
+            val destinationId = UUID.randomUUID().toString()
+            val destinationDirectory = File(appContext.filesDir, "sample-banks/$destinationId")
+            try {
+                val archive = withContext(Dispatchers.IO) {
+                    val stream = appContext.contentResolver.openInputStream(uri)
+                        ?: error("The selected bank archive could not be opened")
+                    stream.use(BankArchive::read)
+                }
+                require(_state.value.banks.size < MAX_BANKS) {
+                    "A maximum of $MAX_BANKS banks is supported. Delete a bank before importing another."
+                }
+                val pads = withContext(Dispatchers.IO) {
+                    require(stagingDirectory.mkdirs() || stagingDirectory.isDirectory) { "Could not create temporary bank storage" }
+                    archive.pads.map { archived ->
+                        val bytes = archived.audioBytes ?: return@map archived.pad.copy(loaded = false, loading = false)
+                        require(bytes.size <= 8 * 1024 * 1024) { "A pad audio file exceeds the 8 MiB limit" }
+                        val file = File(stagingDirectory, "pad-%02d.audio".format(archived.pad.index))
+                        file.writeBytes(bytes)
+                        decoder.decode(Uri.fromFile(file))
+                        archived.pad.copy(sourceUri = Uri.fromFile(file).toString(), loaded = false, loading = false)
+                    }
+                }
+                val parent = destinationDirectory.parentFile
+                require(parent != null && (parent.mkdirs() || parent.isDirectory)) { "Could not create bank storage" }
+                require(stagingDirectory.renameTo(destinationDirectory)) { "Could not save the imported bank" }
+                val bank = SamplerBank(destinationId, archive.name, pads.map { pad ->
+                    pad.copy(sourceUri = pad.sourceUri?.replace(stagingDirectory.absolutePath, destinationDirectory.absolutePath))
+                }).normalized()
+                _state.update { it.copy(banks = it.banks + bank, error = null) }
+                persistSampler()
+                selectBank(bank.id)
+            } catch (failure: Exception) {
+                stagingDirectory.deleteRecursively()
+                destinationDirectory.deleteRecursively()
+                _state.update { it.copy(error = failure.message ?: "The bank archive is invalid") }
+            }
+        }
+    }
+
+    private fun updateBankPad(bankId: String, index: Int, transform: (PadInfo) -> PadInfo) {
+        _state.update { current ->
+            val banks = current.banks.map { bank ->
+                if (bank.id != bankId) bank else bank.copy(pads = bank.pads.map { pad ->
+                    if (pad.index == index) transform(pad).normalized() else pad
+                })
+            }
+            val activePads = banks.firstOrNull { it.id == current.activeBankId }?.pads ?: current.pads
+            current.copy(banks = banks, pads = activePads)
+        }
+        persistSampler()
+        if (_state.value.activeBankId == bankId) {
+            _state.value.pads.firstOrNull { it.index == index }?.let(::syncNativePadConfig)
+        }
+    }
+
+    private fun syncNativePadConfig(pad: PadInfo) {
+        NativeAudio.nativeSetPadConfig(
+            nativeHandle,
+            pad.index,
+            pad.gain,
+            pad.trimStart,
+            pad.trimEnd,
+            pad.fadeInMs,
+            pad.fadeOutMs,
+            pad.playbackMode.nativeValue,
+            pad.retriggerPolicy.nativeValue,
+            pad.chokeGroup,
+            pad.quantize.nativeValue,
+            pad.routeThroughFx,
+        )
+    }
+
+    private fun markActiveBankLoading(banks: List<SamplerBank>, activeId: String): List<SamplerBank> =
+        banks.map { bank ->
+            if (bank.id == activeId) bank.copy(pads = bank.pads.map { it.copy(loaded = false, loading = it.sourceUri != null) })
+            else bank.copy(pads = bank.pads.map { it.copy(loaded = false, loading = false) })
+        }
+
+    private fun loadStoredSampler(): StoredSampler {
+        val savedCount = prefs.getInt("bank.count", 0)
+        val banks = if (savedCount in 1..MAX_BANKS) {
+            (0 until savedCount).map { position ->
+                val id = prefs.getString("bank.$position.id", null) ?: "bank-$position"
+                val name = prefs.getString("bank.$position.name", "Custom") ?: "Custom"
+                val pads = (0 until 16).map { index -> readStoredPad(id, index) }
+                SamplerBank(id, name, pads).normalized()
+            }
+        } else {
+            val defaults = defaultBanks()
+            val party = defaults.first().copy(pads = defaults.first().pads.map { defaultPad ->
+                val uri = legacyPrefs.getString("pad.${defaultPad.index}.uri", null)
+                val name = legacyPrefs.getString("pad.${defaultPad.index}.name", defaultPad.name) ?: defaultPad.name
+                defaultPad.copy(name = name, sourceUri = uri)
+            })
+            listOf(party) + defaults.drop(1)
+        }
+        val requestedBank = prefs.getString("activeBankId", banks.first().id) ?: banks.first().id
+        val activeBankId = requestedBank.takeIf { requested -> banks.any { it.id == requested } } ?: banks.first().id
+        val layout = prefs.getInt("padLayout", 16).takeIf { it == 4 || it == 8 || it == 16 } ?: 16
+        return StoredSampler(
+            banks = banks,
+            activeBankId = activeBankId,
+            padLayout = layout,
+            sampleGain = prefs.getFloat("sampleGain", 0.7f).coerceIn(0f, 1f),
+            duckingEnabled = prefs.getBoolean("duckingEnabled", false),
+            duckingDepthDb = prefs.getFloat("duckingDepthDb", 6f).coerceIn(0f, 18f),
+            duckingAttackMs = prefs.getFloat("duckingAttackMs", 10f).coerceIn(1f, 250f),
+            duckingReleaseMs = prefs.getFloat("duckingReleaseMs", 180f).coerceIn(10f, 1000f),
+        )
+    }
+
+    private fun readStoredPad(bankId: String, index: Int): PadInfo {
+        val fallback = defaultPads()[index]
+        val key = "bank.$bankId.pad.$index."
+        return PadInfo(
+            index = index,
+            name = prefs.getString(key + "name", fallback.name) ?: fallback.name,
+            sourceUri = prefs.getString(key + "uri", null),
+            colorArgb = prefs.getInt(key + "color", fallback.colorArgb),
+            gain = prefs.getFloat(key + "gain", 1f),
+            trimStart = prefs.getFloat(key + "trimStart", 0f),
+            trimEnd = prefs.getFloat(key + "trimEnd", 1f),
+            fadeInMs = prefs.getInt(key + "fadeInMs", 0),
+            fadeOutMs = prefs.getInt(key + "fadeOutMs", 0),
+            playbackMode = enumValue(prefs.getString(key + "mode", null), PadPlaybackMode.ONE_SHOT),
+            retriggerPolicy = enumValue(prefs.getString(key + "retrigger", null), RetriggerPolicy.RESTART),
+            chokeGroup = prefs.getInt(key + "choke", 0),
+            quantize = enumValue(prefs.getString(key + "quantize", null), QuantizeDivision.IMMEDIATE),
+            routeThroughFx = prefs.getBoolean(key + "routeFx", false),
+        ).normalized()
+    }
+
+    private inline fun <reified T : Enum<T>> enumValue(value: String?, fallback: T): T =
+        enumValues<T>().firstOrNull { it.name == value } ?: fallback
+
+    private fun persistSampler() {
+        val current = _state.value
+        val edit = prefs.edit()
+            .putInt("bank.count", current.banks.size)
+            .putString("activeBankId", current.activeBankId)
+            .putInt("padLayout", current.padLayout)
+            .putFloat("sampleGain", current.sampleGain)
+            .putBoolean("duckingEnabled", current.duckingEnabled)
+            .putFloat("duckingDepthDb", current.duckingDepthDb)
+            .putFloat("duckingAttackMs", current.duckingAttackMs)
+            .putFloat("duckingReleaseMs", current.duckingReleaseMs)
+        current.banks.forEachIndexed { position, bank ->
+            edit.putString("bank.$position.id", bank.id)
+            edit.putString("bank.$position.name", bank.name)
+            bank.pads.forEach { pad ->
+                val key = "bank.${bank.id}.pad.${pad.index}."
+                edit.putString(key + "name", pad.name)
+                edit.putString(key + "uri", pad.sourceUri)
+                edit.putInt(key + "color", pad.colorArgb)
+                edit.putFloat(key + "gain", pad.gain)
+                edit.putFloat(key + "trimStart", pad.trimStart)
+                edit.putFloat(key + "trimEnd", pad.trimEnd)
+                edit.putInt(key + "fadeInMs", pad.fadeInMs)
+                edit.putInt(key + "fadeOutMs", pad.fadeOutMs)
+                edit.putString(key + "mode", pad.playbackMode.name)
+                edit.putString(key + "retrigger", pad.retriggerPolicy.name)
+                edit.putInt(key + "choke", pad.chokeGroup)
+                edit.putString(key + "quantize", pad.quantize.name)
+                edit.putBoolean(key + "routeFx", pad.routeThroughFx)
+            }
+        }
+        edit.apply()
+    }
+
+    private companion object {
+        const val MAX_BANKS = 8
     }
 
     private fun updateFx(transform: (PerformanceState) -> PerformanceState) {
@@ -373,10 +742,11 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         val nativeState = NativeAudio.nativeState(nativeHandle)
         val values = NativeAudio.nativeDiagnostics(nativeHandle)
         val meters = NativeAudio.nativeMeters(nativeHandle)
+        val padProgress = NativeAudio.nativePadProgress(nativeHandle)
         if (nativeState == 2 && routeErrorQueued.compareAndSet(false, true)) {
             val errorCode = NativeAudio.nativeLastError(nativeHandle)
             val message = startError(errorCode)
-            _state.update { it.copy(engineState = EngineState.ERROR, error = message) }
+            _state.update { it.copy(engineState = EngineState.ERROR, error = message, padProgress = List(16) { -1f }) }
             commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
             audioManager.abandonAudioFocusRequest(focusRequest)
         } else if (nativeState == 1) {
@@ -403,6 +773,9 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                     inputRms = meters.getOrElse(1) { 0f },
                     outputPeak = meters.getOrElse(2) { 0f },
                     outputRms = meters.getOrElse(3) { 0f },
+                    samplePeak = meters.getOrElse(4) { 0f },
+                    sampleRms = meters.getOrElse(5) { 0f },
+                    padProgress = (0 until 16).map { padProgress.getOrElse(it) { -1f } },
                 )
             }
         }
@@ -445,3 +818,4 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         commandExecutor.shutdown()
     }
 }
+

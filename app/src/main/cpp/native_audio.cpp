@@ -1,4 +1,5 @@
 #include "dsp_core.h"
+#include "sampler_core.h"
 
 #include <oboe/Oboe.h>
 #include <jni.h>
@@ -19,10 +20,8 @@ namespace {
 constexpr int kSampleRate = 48000;
 constexpr std::size_t kRingFrames = 32768;
 constexpr std::size_t kRingMask = kRingFrames - 1U;
-constexpr std::size_t kPadCount = 16;
-constexpr std::size_t kVoiceCount = 8;
 constexpr std::size_t kMaxSampleFrames = static_cast<std::size_t>(kSampleRate) * 10U;
-constexpr std::size_t kCommandCapacity = 64;
+constexpr std::size_t kCommandCapacity = 256;
 
 struct StereoRing final {
     std::array<float, kRingFrames * 2U> samples{};
@@ -61,31 +60,30 @@ struct StereoRing final {
     }
 };
 
-struct Sample final {
-    explicit Sample(std::vector<float>&& samples) : pcm(std::move(samples)) {}
+struct Sample final : djfx::SampleBuffer {
+    explicit Sample(std::vector<float>&& samplesIn) : pcm(std::move(samplesIn)) {
+        samples = pcm.data();
+        frameCount = pcm.size() / 2U;
+    }
     std::vector<float> pcm;
-    std::atomic<std::uint32_t> activeVoices{0};
-    std::atomic<bool> pending{true};
 };
 
-enum class CommandType : std::uint8_t { Trigger = 1, StopAll = 2, SetSample = 3 };
+enum class CommandType : std::uint8_t { Trigger = 1, StopAll = 2, SetSample = 3, Release = 4 };
 struct Command final {
     CommandType type = CommandType::StopAll;
     std::uint8_t pad = 0;
-    Sample* sample = nullptr;
-};
-
-struct Voice final {
-    Sample* sample = nullptr;
-    std::size_t cursor = 0;
-    std::uint64_t age = 0;
+    djfx::SampleBuffer* sample = nullptr;
 };
 
 class Engine final : public oboe::AudioStreamDataCallback,
                      public oboe::AudioStreamErrorCallback {
 public:
-    Engine() : dsp_(kSampleRate) {
+    Engine() : dsp_(kSampleRate), sampleDsp_(kSampleRate) {
         for (auto& sample : sampleSlots_) sample.store(nullptr, std::memory_order_relaxed);
+        for (auto& config : padConfigs_) {
+            config.store(djfx::SamplerCore::packConfig(djfx::PadConfig{}), std::memory_order_relaxed);
+        }
+        for (auto& progress : padProgress_) progress.store(-1.0f, std::memory_order_relaxed);
         for (auto& field : diagnostics_) field.store(0, std::memory_order_relaxed);
         diagnostics_[9].store(-1, std::memory_order_relaxed);
         diagnostics_[10].store(-1, std::memory_order_relaxed);
@@ -100,6 +98,7 @@ public:
 
     int start(int inputDeviceId, int outputDeviceId) {
         stop();
+        sampler_.resetClock();
         lastError_.store(0, std::memory_order_relaxed);
         ring_.reset();
         ringOverruns_.store(0, std::memory_order_relaxed);
@@ -160,7 +159,13 @@ public:
             input_->close();
             input_.reset();
         }
-        for (auto& voice : voices_) releaseVoice(voice);
+        drainCommands();
+        sampler_.stopAll();
+        for (std::size_t frame = 0; frame < 64U; ++frame) {
+            float dryLeft = 0.0f, dryRight = 0.0f, fxLeft = 0.0f, fxRight = 0.0f;
+            sampler_.renderFrame(dryLeft, dryRight, fxLeft, fxRight);
+        }
+        for (auto& progress : padProgress_) progress.store(-1.0f, std::memory_order_relaxed);
         ring_.reset();
         for (auto& field : diagnostics_) field.store(0, std::memory_order_relaxed);
         diagnostics_[9].store(-1, std::memory_order_relaxed);
@@ -181,17 +186,29 @@ public:
         return result;
     }
 
-    std::array<float, 4> meters() const noexcept {
+    std::array<float, 6> meters() const noexcept {
         return {inputPeak_.load(std::memory_order_relaxed),
                 inputRms_.load(std::memory_order_relaxed),
                 outputPeak_.load(std::memory_order_relaxed),
-                outputRms_.load(std::memory_order_relaxed)};
+                outputRms_.load(std::memory_order_relaxed),
+                samplePeak_.load(std::memory_order_relaxed),
+                sampleRms_.load(std::memory_order_relaxed)};
+    }
+
+    std::array<float, djfx::kSamplerPadCount> padProgress() const noexcept {
+        std::array<float, djfx::kSamplerPadCount> result{};
+        for (std::size_t index = 0; index < result.size(); ++index) {
+            result[index] = padProgress_[index].load(std::memory_order_relaxed);
+        }
+        return result;
     }
 
     void setFx(int type, float wet, float cutoffHz, float delayMs, bool bypassed) noexcept {
         const auto safeType = type >= 0 && type <= 2 ? static_cast<djfx::FxType>(type) : djfx::FxType::LowPass;
         dsp_.setParameters(safeType, wet, cutoffHz, delayMs);
+        sampleDsp_.setParameters(safeType, wet, cutoffHz, delayMs);
         dsp_.setBypass(bypassed);
+        sampleDsp_.setBypass(bypassed);
     }
 
     void setSampleGain(float gain) noexcept {
@@ -206,15 +223,33 @@ public:
 
     void setPanicMute(bool muted) noexcept { muted_.store(muted, std::memory_order_relaxed); }
 
+    void setBpm(int bpm) noexcept { bpm_.store(std::clamp(bpm, 40, 240), std::memory_order_relaxed); }
+
+    void setPadConfig(int pad, const djfx::PadConfig& config) noexcept {
+        if (pad < 0 || pad >= static_cast<int>(djfx::kSamplerPadCount)) return;
+        padConfigs_[static_cast<std::size_t>(pad)].store(
+            djfx::SamplerCore::packConfig(config), std::memory_order_relaxed);
+    }
+
+    void setDucking(bool enabled, float depthDb, float attackMs, float releaseMs) noexcept {
+        duckingEnabled_.store(enabled, std::memory_order_relaxed);
+        duckDepthDb_.store(std::isfinite(depthDb) ? std::clamp(depthDb, 0.0f, 18.0f) : 6.0f,
+                           std::memory_order_relaxed);
+        duckAttackMs_.store(std::isfinite(attackMs) ? std::clamp(attackMs, 1.0f, 250.0f) : 10.0f,
+                            std::memory_order_relaxed);
+        duckReleaseMs_.store(std::isfinite(releaseMs) ? std::clamp(releaseMs, 10.0f, 1000.0f) : 180.0f,
+                             std::memory_order_relaxed);
+    }
+
     bool loadSample(int pad, const float* input, std::size_t floatCount) {
-        if (pad < 0 || pad >= static_cast<int>(kPadCount) || input == nullptr ||
+        if (pad < 0 || pad >= static_cast<int>(djfx::kSamplerPadCount) || input == nullptr ||
             floatCount < 2U || (floatCount % 2U) != 0U || floatCount / 2U > kMaxSampleFrames) {
             return false;
         }
         std::vector<float> pcm(floatCount);
         for (std::size_t i = 0; i < floatCount; ++i) pcm[i] = std::isfinite(input[i]) ? input[i] : 0.0f;
         auto owner = std::make_unique<Sample>(std::move(pcm));
-        Sample* pointer = owner.get();
+        djfx::SampleBuffer* pointer = owner.get();
         std::lock_guard<std::mutex> guard(sampleMutex_);
         const auto write = commandWrite_.load(std::memory_order_relaxed);
         const auto read = commandRead_.load(std::memory_order_acquire);
@@ -226,8 +261,18 @@ public:
     }
 
     bool trigger(int pad) noexcept {
-        if (pad < 0 || pad >= static_cast<int>(kPadCount)) return false;
+        if (pad < 0 || pad >= static_cast<int>(djfx::kSamplerPadCount)) return false;
         return enqueue({CommandType::Trigger, static_cast<std::uint8_t>(pad), nullptr});
+    }
+
+    bool release(int pad) noexcept {
+        if (pad < 0 || pad >= static_cast<int>(djfx::kSamplerPadCount)) return false;
+        return enqueue({CommandType::Release, static_cast<std::uint8_t>(pad), nullptr});
+    }
+
+    bool clearSample(int pad) noexcept {
+        if (pad < 0 || pad >= static_cast<int>(djfx::kSamplerPadCount)) return false;
+        return enqueue({CommandType::SetSample, static_cast<std::uint8_t>(pad), nullptr});
     }
 
     bool stopSamples() noexcept { return enqueue({CommandType::StopAll, 0, nullptr}); }
@@ -257,10 +302,21 @@ public:
 
         drainCommands();
         dsp_.beginBlock();
+        sampleDsp_.beginBlock();
         auto* output = static_cast<float*>(audioData);
         double sum = 0.0;
+        double sampleSum = 0.0;
         float peak = 0.0f;
+        float samplePeak = 0.0f;
         const float targetGain = outputGainTarget_.load(std::memory_order_relaxed);
+        const float targetSampleGain = sampleGain_.load(std::memory_order_relaxed);
+        const bool ducking = duckingEnabled_.load(std::memory_order_relaxed);
+        const float duckDepth = duckDepthDb_.load(std::memory_order_relaxed);
+        const float duckAttack = duckAttackMs_.load(std::memory_order_relaxed);
+        const float duckRelease = duckReleaseMs_.load(std::memory_order_relaxed);
+        const float duckReduction = 1.0f - std::pow(10.0f, -duckDepth / 20.0f);
+        const float duckAttackCoefficient = std::exp(-1.0f / (std::max(duckAttack, 1.0f) * 48.0f));
+        const float duckReleaseCoefficient = std::exp(-1.0f / (std::max(duckRelease, 1.0f) * 48.0f));
         for (int32_t frame = 0; frame < frames; ++frame) {
             float inputLeft = 0.0f;
             float inputRight = 0.0f;
@@ -268,23 +324,41 @@ public:
                 ringUnderruns_.fetch_add(1, std::memory_order_relaxed);
             }
             const auto effected = dsp_.process(inputLeft, inputRight);
-            float sampleLeft = 0.0f;
-            float sampleRight = 0.0f;
-            renderSamples(sampleLeft, sampleRight);
+            float sampleDryLeft = 0.0f;
+            float sampleDryRight = 0.0f;
+            float sampleFxLeft = 0.0f;
+            float sampleFxRight = 0.0f;
+            sampler_.renderFrame(sampleDryLeft, sampleDryRight, sampleFxLeft, sampleFxRight);
+            const auto effectedSamples = sampleDsp_.process(sampleFxLeft, sampleFxRight);
+            const float sampleLeft = sampleDryLeft + effectedSamples.left;
+            const float sampleRight = sampleDryRight + effectedSamples.right;
+            const float sampleDetector = std::min(1.0f, std::max(std::abs(sampleLeft), std::abs(sampleRight)));
+            const float duckCoefficient = sampleDetector > duckEnvelope_ ? duckAttackCoefficient : duckReleaseCoefficient;
+            duckEnvelope_ = duckCoefficient * duckEnvelope_ + (1.0f - duckCoefficient) * sampleDetector;
+            const float musicGain = ducking ? 1.0f - duckReduction * duckEnvelope_ : 1.0f;
             outputGainCurrent_ += (targetGain - outputGainCurrent_) * 0.0015f;
+            sampleGainCurrent_ += (targetSampleGain - sampleGainCurrent_) * 0.0025f;
             const float panic = muted_.load(std::memory_order_relaxed) ? 0.0f : 1.0f;
-            const float left = djfx::DspCore::limit((effected.left + sampleLeft *
-                sampleGain_.load(std::memory_order_relaxed)) * outputGainCurrent_ * panic);
-            const float right = djfx::DspCore::limit((effected.right + sampleRight *
-                sampleGain_.load(std::memory_order_relaxed)) * outputGainCurrent_ * panic);
+            const float left = djfx::DspCore::limit((effected.left * musicGain + sampleLeft *
+                sampleGainCurrent_) * outputGainCurrent_ * panic);
+            const float right = djfx::DspCore::limit((effected.right * musicGain + sampleRight *
+                sampleGainCurrent_) * outputGainCurrent_ * panic);
             output[frame * 2] = left;
             output[frame * 2 + 1] = right;
             peak = std::max(peak, std::max(std::abs(left), std::abs(right)));
+            samplePeak = std::max(samplePeak, std::max(std::abs(sampleLeft), std::abs(sampleRight)));
             sum += static_cast<double>(left) * left + static_cast<double>(right) * right;
+            sampleSum += static_cast<double>(sampleLeft) * sampleLeft + static_cast<double>(sampleRight) * sampleRight;
         }
         outputPeak_.store(peak, std::memory_order_relaxed);
         outputRms_.store(static_cast<float>(std::sqrt(sum / (static_cast<double>(frames) * 2.0))),
                          std::memory_order_relaxed);
+        samplePeak_.store(samplePeak, std::memory_order_relaxed);
+        sampleRms_.store(static_cast<float>(std::sqrt(sampleSum / (static_cast<double>(frames) * 2.0))),
+                         std::memory_order_relaxed);
+        for (std::size_t pad = 0; pad < padProgress_.size(); ++pad) {
+            padProgress_[pad].store(sampler_.progress(pad), std::memory_order_relaxed);
+        }
         return oboe::DataCallbackResult::Continue;
     }
 
@@ -353,73 +427,29 @@ private:
         while (read < write) {
             const auto command = commands_[read % kCommandCapacity];
             if (command.type == CommandType::StopAll) {
-                for (auto& voice : voices_) releaseVoice(voice);
+                sampler_.stopAll();
             } else if (command.type == CommandType::SetSample) {
-                for (auto& voice : voices_) {
-                    if (voice.sample != nullptr && voice.sample == sampleSlots_[command.pad].load(std::memory_order_relaxed)) {
-                        releaseVoice(voice);
-                    }
-                }
+                sampler_.setSample(command.pad, command.sample);
                 sampleSlots_[command.pad].store(command.sample, std::memory_order_release);
                 if (command.sample != nullptr) command.sample->pending.store(false, std::memory_order_release);
+            } else if (command.type == CommandType::Release) {
+                sampler_.release(command.pad);
             } else {
-                startVoice(command.pad);
+                const auto pad = static_cast<std::size_t>(command.pad);
+                sampler_.configure(pad, djfx::SamplerCore::unpackConfig(
+                    padConfigs_[pad].load(std::memory_order_relaxed)));
+                sampler_.trigger(pad, bpm_.load(std::memory_order_relaxed));
             }
             ++read;
         }
         commandRead_.store(read, std::memory_order_release);
     }
 
-    void startVoice(std::uint8_t pad) noexcept {
-        Sample* sample = sampleSlots_[pad].load(std::memory_order_acquire);
-        if (sample == nullptr || sample->pcm.empty()) return;
-        Voice* target = nullptr;
-        for (auto& voice : voices_) {
-            if (voice.sample == nullptr) {
-                target = &voice;
-                break;
-            }
-            if (target == nullptr || voice.age < target->age) target = &voice;
-        }
-        if (target == nullptr) return;
-        releaseVoice(*target);
-        target->sample = sample;
-        target->cursor = 0;
-        target->age = ++voiceAge_;
-        sample->activeVoices.fetch_add(1, std::memory_order_relaxed);
-    }
-
-    static void releaseVoice(Voice& voice) noexcept {
-        if (voice.sample != nullptr) {
-            voice.sample->activeVoices.fetch_sub(1, std::memory_order_relaxed);
-            voice.sample = nullptr;
-            voice.cursor = 0;
-        }
-    }
-
-    void renderSamples(float& left, float& right) noexcept {
-        left = 0.0f;
-        right = 0.0f;
-        for (auto& voice : voices_) {
-            if (voice.sample == nullptr) continue;
-            const auto& pcm = voice.sample->pcm;
-            if (voice.cursor + 1U >= pcm.size()) {
-                releaseVoice(voice);
-                continue;
-            }
-            left += pcm[voice.cursor];
-            right += pcm[voice.cursor + 1U];
-            voice.cursor += 2U;
-        }
-        left = std::clamp(left, -2.0f, 2.0f);
-        right = std::clamp(right, -2.0f, 2.0f);
-    }
-
     void cleanupSamples() {
         while (!cleanupStop_.load(std::memory_order_acquire)) {
             {
                 std::lock_guard<std::mutex> guard(sampleMutex_);
-                auto isCurrent = [this](const Sample* candidate) {
+                auto isCurrent = [this](const djfx::SampleBuffer* candidate) {
                     for (const auto& slot : sampleSlots_) {
                         if (slot.load(std::memory_order_acquire) == candidate) return true;
                     }
@@ -440,26 +470,37 @@ private:
     std::shared_ptr<oboe::AudioStream> output_;
     StereoRing ring_;
     djfx::DspCore dsp_;
+    djfx::DspCore sampleDsp_;
+    djfx::SamplerCore sampler_;
     std::atomic<int> state_{0};
     std::atomic<int> lastError_{0};
     std::atomic<bool> muted_{true};
     std::atomic<bool> inputEnabled_{false};
     std::atomic<float> sampleGain_{0.7f};
+    std::atomic<int> bpm_{120};
     std::atomic<float> outputGainTarget_{0.25f};
     float outputGainCurrent_ = 0.0f;
+    float sampleGainCurrent_ = 0.0f;
     std::atomic<float> inputPeak_{0.0f};
     std::atomic<float> inputRms_{0.0f};
     std::atomic<float> outputPeak_{0.0f};
     std::atomic<float> outputRms_{0.0f};
+    std::atomic<float> samplePeak_{0.0f};
+    std::atomic<float> sampleRms_{0.0f};
+    std::array<std::atomic<float>, djfx::kSamplerPadCount> padProgress_{};
+    std::atomic<bool> duckingEnabled_{false};
+    std::atomic<float> duckDepthDb_{6.0f};
+    std::atomic<float> duckAttackMs_{10.0f};
+    std::atomic<float> duckReleaseMs_{180.0f};
+    float duckEnvelope_ = 0.0f;
     std::array<std::atomic<int>, 12> diagnostics_{};
     std::atomic<std::uint32_t> ringOverruns_{0};
     std::atomic<std::uint32_t> ringUnderruns_{0};
-    std::array<std::atomic<Sample*>, kPadCount> sampleSlots_{};
+    std::array<std::atomic<djfx::SampleBuffer*>, djfx::kSamplerPadCount> sampleSlots_{};
+    std::array<std::atomic<std::uint64_t>, djfx::kSamplerPadCount> padConfigs_{};
     std::array<Command, kCommandCapacity> commands_{};
     std::atomic<std::uint64_t> commandWrite_{0};
     std::atomic<std::uint64_t> commandRead_{0};
-    std::array<Voice, kVoiceCount> voices_{};
-    std::uint64_t voiceAge_ = 0;
     std::mutex sampleMutex_;
     std::vector<std::unique_ptr<Sample>> ownedSamples_;
     std::atomic<bool> cleanupStop_{false};
@@ -514,7 +555,17 @@ Java_cloud_gettothe_djfx_NativeAudio_nativeDiagnostics(JNIEnv* env, jobject, jlo
 
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_cloud_gettothe_djfx_NativeAudio_nativeMeters(JNIEnv* env, jobject, jlong handle) {
-    const auto values = getEngine(handle) == nullptr ? std::array<float, 4>{} : getEngine(handle)->meters();
+    const auto values = getEngine(handle) == nullptr ? std::array<float, 6>{} : getEngine(handle)->meters();
+    jfloatArray result = env->NewFloatArray(static_cast<jsize>(values.size()));
+    if (result != nullptr) env->SetFloatArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
+    return result;
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativePadProgress(JNIEnv* env, jobject, jlong handle) {
+    const auto values = getEngine(handle) == nullptr
+        ? std::array<float, djfx::kSamplerPadCount>{}
+        : getEngine(handle)->padProgress();
     jfloatArray result = env->NewFloatArray(static_cast<jsize>(values.size()));
     if (result != nullptr) env->SetFloatArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
     return result;
@@ -524,6 +575,41 @@ extern "C" JNIEXPORT void JNICALL
 Java_cloud_gettothe_djfx_NativeAudio_nativeSetFx(JNIEnv*, jobject, jlong handle, jint type, jfloat wet,
                                                   jfloat cutoffHz, jfloat delayMs, jboolean bypassed) {
     if (auto* engine = getEngine(handle)) engine->setFx(type, wet, cutoffHz, delayMs, bypassed == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeSetBpm(JNIEnv*, jobject, jlong handle, jint bpm) {
+    if (auto* engine = getEngine(handle)) engine->setBpm(bpm);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeSetPadConfig(JNIEnv*, jobject, jlong handle, jint pad,
+                                                         jfloat gain, jfloat trimStart, jfloat trimEnd,
+                                                         jint fadeInMs, jint fadeOutMs, jint mode,
+                                                         jint retrigger, jint chokeGroup, jint quantize,
+                                                         jboolean routeThroughFx) {
+    if (auto* engine = getEngine(handle)) {
+        djfx::PadConfig config;
+        config.gain = gain;
+        config.trimStart = trimStart;
+        config.trimEnd = trimEnd;
+        config.fadeInMs = fadeInMs;
+        config.fadeOutMs = fadeOutMs;
+        config.mode = static_cast<djfx::PlaybackMode>(mode);
+        config.retrigger = static_cast<djfx::RetriggerPolicy>(retrigger);
+        config.chokeGroup = chokeGroup;
+        config.quantizeDivision = quantize;
+        config.routeThroughFx = routeThroughFx == JNI_TRUE;
+        engine->setPadConfig(pad, config);
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeSetDucking(JNIEnv*, jobject, jlong handle, jboolean enabled,
+                                                       jfloat depthDb, jfloat attackMs, jfloat releaseMs) {
+    if (auto* engine = getEngine(handle)) {
+        engine->setDucking(enabled == JNI_TRUE, depthDb, attackMs, releaseMs);
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -557,9 +643,21 @@ Java_cloud_gettothe_djfx_NativeAudio_nativeLoadSample(JNIEnv* env, jobject, jlon
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeClearSample(JNIEnv*, jobject, jlong handle, jint pad) {
+    auto* engine = getEngine(handle);
+    return engine != nullptr && engine->clearSample(pad) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_cloud_gettothe_djfx_NativeAudio_nativeTrigger(JNIEnv*, jobject, jlong handle, jint pad) {
     auto* engine = getEngine(handle);
     return engine != nullptr && engine->trigger(pad) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeRelease(JNIEnv*, jobject, jlong handle, jint pad) {
+    auto* engine = getEngine(handle);
+    return engine != nullptr && engine->release(pad) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -567,3 +665,4 @@ Java_cloud_gettothe_djfx_NativeAudio_nativeStopSamples(JNIEnv*, jobject, jlong h
     auto* engine = getEngine(handle);
     return engine != nullptr && engine->stopSamples() ? JNI_TRUE : JNI_FALSE;
 }
+

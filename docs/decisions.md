@@ -4,7 +4,7 @@
 
 - Kotlin, Jetpack Compose, Android Gradle Plugin 8.13.2, Gradle 8.13, JDK 17, compile SDK 36, minimum SDK 26, Android NDK 27.2.12479018 and CMake 3.22.1.
 - Oboe 1.11.2 through its Google Maven Prefab package, requested for AAudio/OpenSL ES fallback behavior. ARM64 and x86_64 are packaged; ARM64 is the tablet target.
-- Stable application ID: `cloud.gettothe.djfx`. Display name remains configurable by changing the resource/manifest label. Version starts at `0.1.0` / versionCode `1`.
+- Stable application ID: `cloud.gettothe.djfx`. The owner-selected display name is BeatFlux; changing it does not change the package or signing identity. Phase 2 is version `0.2.0` / versionCode `2`.
 - Compose uses a pinned stable BOM and the Kotlin Compose compiler plugin. The Gradle distribution SHA-256 is pinned in the Wrapper properties; GitHub Actions validates Wrapper files and uses pinned action commit SHAs.
 
 ## Audio choices
@@ -17,7 +17,20 @@
 
 ## Deliberate limitations
 
-- No live automatic BPM/beat phase, quantization, beat repeat, loops/hold, advanced three-band isolator, bank import/export, MIDI or release signing yet.
-- Sample settings beyond the URI and label are not editable yet. No waveform editor or preview/cue output is implied.
+- No live automatic BPM/beat phase, quantized capture, beat repeat, advanced three-band isolator or MIDI yet. Quantized pad playback is available against manually entered BPM.
+- There is no waveform editor, preview/cue output, beat-stretched loop or loop crossfade editor.
+- Signed releases use the owner's configured encrypted GitHub Actions key; no key material is stored in this repository.
 - The paired stream must negotiate exactly 48 kHz stereo float. A later change may add explicit device-rate conversion after real UCA202 measurements.
 - Android's hardware route, USB charging while hosting, measured latency, thermal behavior and long-run stability remain unverified until the user performs the hardware plan.
+
+## Milestone 2 sampler decisions
+
+- Keep one shared 16-slot bank model behind both performance pages. Layout paging only selects visible slots, and bank changes update sample slots without cutting voices that already hold a previous sample buffer.
+- Limit the initial version to eight stored banks and 10 seconds per decoded sample. This bounds offline import, decoder memory and the 8-voice native pool without requiring bundled media.
+- Store downloaded/imported bank audio under app-private storage after full archive and media validation. Original files selected through SAF remain user-owned and are never deleted when an assignment or bank is cleared.
+- Use a versioned ZIP with a small properties manifest and a flat, explicit sample path allow-list. Reject unknown entries, duplicates, oversized payloads, missing samples and unsupported versions before a new bank is added.
+- Quantization uses manually entered BPM and a next-grid schedule. Automatic phase tracking, beat stretching and crossfaded loop points remain unavailable.
+- Pad-level edits apply to later triggers; already-playing voices keep a snapshot of their gain, trim, fade, choke and bus settings. This avoids changing callback-owned state in place.
+- Pad progress is published as fixed atomic snapshots and sampled by Kotlin at 10 Hz; no callback JNI call, lock or allocation is added.
+- The approved BeatFlux visual identity now appears in the application label and performance header. The separate light theme, settings picker, production launcher artwork and animated splash remain later UI work and do not gate sampler audio behavior.
+

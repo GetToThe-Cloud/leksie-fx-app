@@ -13,11 +13,31 @@ internal object NativeAudio {
     external fun nativeLastError(handle: Long): Int
     external fun nativeDiagnostics(handle: Long): IntArray
     external fun nativeMeters(handle: Long): FloatArray
+    external fun nativePadProgress(handle: Long): FloatArray
     external fun nativeSetFx(handle: Long, type: Int, wet: Float, cutoffHz: Float, delayMs: Float, bypassed: Boolean)
+    external fun nativeSetBpm(handle: Long, bpm: Int)
+    external fun nativeSetPadConfig(
+        handle: Long,
+        pad: Int,
+        gain: Float,
+        trimStart: Float,
+        trimEnd: Float,
+        fadeInMs: Int,
+        fadeOutMs: Int,
+        mode: Int,
+        retrigger: Int,
+        chokeGroup: Int,
+        quantize: Int,
+        routeThroughFx: Boolean,
+    )
+    external fun nativeSetDucking(handle: Long, enabled: Boolean, depthDb: Float, attackMs: Float, releaseMs: Float)
     external fun nativeSetSampleGain(handle: Long, gain: Float)
     external fun nativeSetOutputGain(handle: Long, gain: Float)
     external fun nativePanicMute(handle: Long, muted: Boolean)
     external fun nativeLoadSample(handle: Long, pad: Int, pcm: FloatArray): Boolean
+    external fun nativeClearSample(handle: Long, pad: Int): Boolean
     external fun nativeTrigger(handle: Long, pad: Int): Boolean
+    external fun nativeRelease(handle: Long, pad: Int): Boolean
     external fun nativeStopSamples(handle: Long): Boolean
 }
+
