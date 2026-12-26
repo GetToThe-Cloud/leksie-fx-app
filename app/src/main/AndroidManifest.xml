@@ -7,7 +7,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="DJ Performance FX"
+        android:label="BeatFlux"
         android:supportsRtl="true"
         android:theme="@style/Theme.DJPerformanceFX"
         android:usesCleartextTraffic="false">
@@ -23,3 +23,4 @@
         </activity>
     </application>
 </manifest>
+

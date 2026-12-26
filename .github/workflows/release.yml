@@ -1,4 +1,4 @@
-name: Signed private Android release
+name: Signed Android release
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: Private release tag, for example v0.1.0
+        description: Release tag, for example v0.2.0
         required: true
         type: string
 
@@ -73,25 +73,28 @@ jobs:
       - name: Create checksum
         run: |
           cd app/build/outputs/apk/release
-          sha256sum app-release.apk > app-release.apk.sha256
+          apk_name="BeatFlux-${RELEASE_TAG}.apk"
+          cp app-release.apk "$apk_name"
+          sha256sum "$apk_name" > "$apk_name.sha256"
           printf 'tag=%s\ncommit=%s\nbuildType=release\n' "$RELEASE_TAG" "$GITHUB_SHA" > build-info.txt
       - name: Upload signed APK for website publication
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: DJ-Performance-FX-${{ env.RELEASE_TAG }}-signed
+          name: BeatFlux-${{ env.RELEASE_TAG }}-signed
           path: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/release/app-release.apk.sha256
+            app/build/outputs/apk/release/BeatFlux-${{ env.RELEASE_TAG }}.apk
+            app/build/outputs/apk/release/BeatFlux-${{ env.RELEASE_TAG }}.apk.sha256
             app/build/outputs/apk/release/build-info.txt
           if-no-files-found: error
           retention-days: 10
-      - name: Publish to the private repository release
+      - name: Publish signed public release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: DJ Performance FX ${{ env.RELEASE_TAG }}
+          name: BeatFlux ${{ env.RELEASE_TAG }}
           draft: false
           prerelease: true
           files: |
-            app/build/outputs/apk/release/app-release.apk
-            app/build/outputs/apk/release/app-release.apk.sha256
+            app/build/outputs/apk/release/BeatFlux-${{ env.RELEASE_TAG }}.apk
+            app/build/outputs/apk/release/BeatFlux-${{ env.RELEASE_TAG }}.apk.sha256
+
