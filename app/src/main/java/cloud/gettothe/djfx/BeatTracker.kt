@@ -47,6 +47,7 @@ internal class BeatTracker(private val sampleRate: Int = 48_000) {
                 lastOnsetFrame = onset
                 continue
             }
+            if (onset <= last) continue
             val interval = onset - last
             lastOnsetFrame = onset
             if (interval in (sampleRate * 18L / 100L)..(sampleRate * 2L)) {
