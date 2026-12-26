@@ -36,8 +36,8 @@ void BuildupCore::setParameters(bool enabled, float progress, float intensity) n
 void BuildupCore::beginBlock(int bpm) noexcept {
     const bool enabled = requestedEnabled_.load(std::memory_order_relaxed);
     progress_ = requestedProgress_.load(std::memory_order_relaxed);
-    intensity_ = requestedIntensity_.load(std::memory_order_relaxed);
-    targetLevel_ = enabled ? progress_ * intensity_ : 0.0f;
+    const float intensity = requestedIntensity_.load(std::memory_order_relaxed);
+    targetLevel_ = enabled ? progress_ * intensity : 0.0f;
     const float cutoff = 250.0f + progress_ * 5_000.0f;
     filterAlpha_ = 1.0f - std::exp(-2.0f * kPi * cutoff / static_cast<float>(sampleRate_));
     const int rollSubdivision = 2 << std::min(3, static_cast<int>(progress_ * 4.0f));
@@ -52,7 +52,7 @@ void BuildupCore::beginBlock(int bpm) noexcept {
 StereoFrame BuildupCore::process(float left, float right) noexcept {
     const float inLeft = std::isfinite(left) ? left : 0.0f;
     const float inRight = std::isfinite(right) ? right : 0.0f;
-    intensity_ += (targetLevel_ - intensity_) * kLevelSmoothing;
+    currentLevel_ += (targetLevel_ - currentLevel_) * kLevelSmoothing;
 
     if (rollCounter_ >= rollPeriodFrames_) {
         rollCounter_ = 0;
@@ -73,15 +73,15 @@ StereoFrame BuildupCore::process(float left, float right) noexcept {
     if (oscillatorPhase_ >= 1.0f) oscillatorPhase_ -= 1.0f;
     snareEnvelope_ *= 0.9992f;
 
-    const float leftBuild = intensity_ * (noiseLeft_ * 0.18f + riser * 0.10f +
+    const float leftBuild = currentLevel_ * (noiseLeft_ * 0.18f + riser * 0.10f +
                                           rawNoiseLeft * snareEnvelope_ * 0.22f);
-    const float rightBuild = intensity_ * (noiseRight_ * 0.18f + riser * 0.10f +
+    const float rightBuild = currentLevel_ * (noiseRight_ * 0.18f + riser * 0.10f +
                                            rawNoiseRight * snareEnvelope_ * 0.22f);
     return {DspCore::limit(inLeft + leftBuild), DspCore::limit(inRight + rightBuild)};
 }
 
 void BuildupCore::reset() noexcept {
-    progress_ = intensity_ = targetLevel_ = 0.0f;
+    progress_ = currentLevel_ = targetLevel_ = 0.0f;
     filterAlpha_ = noiseLeft_ = noiseRight_ = 0.0f;
     oscillatorPhase_ = snareEnvelope_ = 0.0f;
     rollPeriodFrames_ = 1;
