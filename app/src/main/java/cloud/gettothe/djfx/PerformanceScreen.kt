@@ -117,6 +117,8 @@ internal fun PerformanceScreen(
     onScaleTempo: (Float) -> Unit = {},
     onSetIsolator: (Boolean, Float, Float, Float) -> Unit = { _, _, _, _ -> },
     onSetBeatRepeat: (Boolean, Int) -> Unit = { _, _ -> },
+    onArmBuildup: (Int) -> Unit = {},
+    onCancelBuildup: () -> Unit = {},
 ) {
     var editingTarget by remember { mutableStateOf<Pair<String, PadInfo>?>(null) }
     var renameBankId by remember { mutableStateOf<String?>(null) }
@@ -158,7 +160,7 @@ internal fun PerformanceScreen(
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                                     Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         RoutePanel(state, onSelectInput, onSelectOutput, onLiveStart, onTestStart, onStop)
-                                        FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain, onSetIsolator, onSetBeatRepeat)
+                                        FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain, onSetIsolator, onSetBeatRepeat, onArmBuildup, onCancelBuildup)
                                     }
                                     SamplerPanel(
                                         modifier = Modifier.weight(1.25f), state = state,
@@ -170,7 +172,7 @@ internal fun PerformanceScreen(
                                 }
                             } else {
                                 RoutePanel(state, onSelectInput, onSelectOutput, onLiveStart, onTestStart, onStop)
-                                FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain, onSetIsolator, onSetBeatRepeat)
+                                FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain, onSetIsolator, onSetBeatRepeat, onArmBuildup, onCancelBuildup)
                                 SamplerPanel(
                                     modifier = Modifier.fillMaxWidth(), state = state,
                                     onSampleGain = onSampleGain, onSelectPad = onSelectPad,
@@ -452,6 +454,8 @@ private fun FxPanel(
     onOutputGain: (Float) -> Unit,
     onSetIsolator: (Boolean, Float, Float, Float) -> Unit,
     onSetBeatRepeat: (Boolean, Int) -> Unit,
+    onArmBuildup: (Int) -> Unit,
+    onCancelBuildup: () -> Unit,
 ) {
     PanelCard("FX PROCESSOR", "One-pole filter and bounded stereo echo") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -512,6 +516,34 @@ private fun FxPanel(
             "Beat phase unknown · align with TAP before phase-aware scheduling"
         }
         Text(beatText, color = if (state.phaseKnown) Teal else TextMuted, fontSize = 10.sp)
+    }
+    PanelCard("BUILD MACRO", "Arm on a known beat phase · 4/4 bars · 0.7 maximum intensity") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(1, 2, 4, 8).forEach { bars ->
+                OutlinedButton(
+                    onClick = { onArmBuildup(bars) },
+                    enabled = state.phaseKnown && !state.buildupRunning && !state.buildupArmed,
+                    modifier = Modifier.height(42.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.buildupBars == bars) PanelRaised else Color.Transparent),
+                ) { Text("ARM $bars BAR", color = if (state.buildupBars == bars) Amber else TextMain, fontSize = 10.sp) }
+            }
+            if (state.buildupArmed || state.buildupRunning) {
+                OutlinedButton(onClick = onCancelBuildup, modifier = Modifier.height(42.dp)) {
+                    Text("CANCEL", color = Red, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        val macroStatus = when {
+            state.buildupRunning -> "DROP IN ${((1f - state.buildupProgress) * state.buildupBars * 4f).roundToInt()} BEATS"
+            state.buildupArmed -> "ARMED · WAITING FOR NEXT DOWNBEAT"
+            state.phaseKnown -> "READY · NEXT DOWNBEAT"
+            else -> "PHASE UNKNOWN · TAP TO ALIGN BEFORE ARMING"
+        }
+        Text(macroStatus, color = if (state.phaseKnown) Teal else TextMuted, fontSize = 10.sp)
+        if (state.buildupRunning) {
+            Slider(value = state.buildupProgress, onValueChange = {}, enabled = false, modifier = Modifier.height(34.dp))
+        }
+        Text("Filtered noise, rising tone and a snare-like roll accelerate toward the drop.", color = TextMuted, fontSize = 10.sp)
     }
 }
 
