@@ -472,8 +472,8 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
             ).withFx(scene.fx)
         }
         NativeAudio.nativeSetBpm(nativeHandle, _state.value.bpm)
-        NativeAudio.nativeSetSampleGain(_state.value.sampleGain)
-        NativeAudio.nativeSetOutputGain(_state.value.outputGain)
+        NativeAudio.nativeSetSampleGain(nativeHandle, _state.value.sampleGain)
+        NativeAudio.nativeSetOutputGain(nativeHandle, _state.value.outputGain)
         syncFx(_state.value)
         syncPhase3(_state.value)
         syncBuildup(_state.value)
