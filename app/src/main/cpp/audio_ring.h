@@ -56,7 +56,7 @@ public:
         left = leftA + (leftB - leftA) * fraction;
         right = rightA + (rightB - rightA) * fraction;
 
-        const float safeStep = std::clamp(inputFramesPerOutputFrame, 0.995f, 1.005f);
+        const float safeStep = std::clamp(inputFramesPerOutputFrame, 0.5f, 1.5f);
         readPosition_ += static_cast<double>(safeStep);
         readFrame_.store(static_cast<std::uint64_t>(readPosition_), std::memory_order_release);
         return true;
