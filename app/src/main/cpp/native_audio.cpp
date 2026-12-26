@@ -22,8 +22,6 @@
 
 namespace {
 constexpr int kSampleRate = 48000;
-constexpr std::size_t kRingFrames = 32768;
-constexpr std::size_t kRingMask = kRingFrames - 1U;
 constexpr std::size_t kMaxSampleFrames = static_cast<std::size_t>(kSampleRate) * 10U;
 constexpr std::size_t kCommandCapacity = 256;
 
