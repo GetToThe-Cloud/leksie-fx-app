@@ -1,5 +1,7 @@
 #include "dsp_core.h"
 #include "sampler_core.h"
+#include "three_band_isolator.h"
+#include "beat_repeat_core.h"
 
 #include <oboe/Oboe.h>
 #include <jni.h>
@@ -101,6 +103,16 @@ public:
         sampler_.resetClock();
         lastError_.store(0, std::memory_order_relaxed);
         ring_.reset();
+        isolator_.reset();
+        beatRepeat_.reset();
+        inputFrameClock_ = 0;
+        publishedFrameClock_.store(0, std::memory_order_relaxed);
+        onsetWrite_ = 0;
+        publishedOnsetWrite_.store(0, std::memory_order_relaxed);
+        onsetRead_.store(0, std::memory_order_relaxed);
+        onsetBaseline_ = 0.0f;
+        previousInputRms_ = 0.0f;
+        hasOnset_ = false;
         ringOverruns_.store(0, std::memory_order_relaxed);
         ringUnderruns_.store(0, std::memory_order_relaxed);
         inputEnabled_.store(inputDeviceId >= 0, std::memory_order_release);
@@ -203,12 +215,40 @@ public:
         return result;
     }
 
+    std::array<jint, 18> beatSnapshot() noexcept {
+        std::array<jint, 18> result{};
+        result[0] = static_cast<jint>(publishedFrameClock_.load(std::memory_order_acquire));
+        auto read = onsetRead_.load(std::memory_order_relaxed);
+        const auto write = publishedOnsetWrite_.load(std::memory_order_acquire);
+        auto available = static_cast<std::uint32_t>(write - read);
+        if (available > kOnsetCapacity) {
+            read = write - static_cast<std::uint32_t>(kOnsetCapacity);
+            available = static_cast<std::uint32_t>(kOnsetCapacity);
+        }
+        const auto count = std::min<std::uint32_t>(available, 16U);
+        result[1] = static_cast<jint>(count);
+        for (std::uint32_t index = 0; index < count; ++index) {
+            result[2U + index] = static_cast<jint>(
+                onsetEvents_[(read + index) % kOnsetCapacity].load(std::memory_order_relaxed));
+        }
+        onsetRead_.store(read + count, std::memory_order_release);
+        return result;
+    }
+
     void setFx(int type, float wet, float cutoffHz, float delayMs, bool bypassed) noexcept {
         const auto safeType = type >= 0 && type <= 2 ? static_cast<djfx::FxType>(type) : djfx::FxType::LowPass;
         dsp_.setParameters(safeType, wet, cutoffHz, delayMs);
         sampleDsp_.setParameters(safeType, wet, cutoffHz, delayMs);
         dsp_.setBypass(bypassed);
         sampleDsp_.setBypass(bypassed);
+    }
+
+    void setIsolator(bool enabled, float lowGain, float midGain, float highGain) noexcept {
+        isolator_.setParameters(enabled, lowGain, midGain, highGain);
+    }
+
+    void setBeatRepeat(bool enabled, int divisionIndex) noexcept {
+        beatRepeat_.setParameters(enabled, divisionIndex);
     }
 
     void setSampleGain(float gain) noexcept {
@@ -293,9 +333,23 @@ public:
                 }
             }
             ringOverruns_.fetch_add(static_cast<std::uint32_t>(ring_.push(samples, frames)), std::memory_order_relaxed);
+            const float rms = static_cast<float>(std::sqrt(sum / (static_cast<double>(frames) * 2.0)));
+            inputFrameClock_ += static_cast<std::uint32_t>(frames);
+            publishedFrameClock_.store(inputFrameClock_, std::memory_order_relaxed);
+            const float onsetThreshold = std::max(0.012f, onsetBaseline_ * 1.65f);
+            const bool refractoryPassed = !hasOnset_ ||
+                static_cast<std::uint32_t>(inputFrameClock_ - lastOnsetFrame_) > static_cast<std::uint32_t>(kSampleRate / 5);
+            if (rms > onsetThreshold && rms > previousInputRms_ * 1.18f && refractoryPassed) {
+                onsetEvents_[onsetWrite_ % kOnsetCapacity].store(inputFrameClock_, std::memory_order_relaxed);
+                ++onsetWrite_;
+                publishedOnsetWrite_.store(onsetWrite_, std::memory_order_release);
+                lastOnsetFrame_ = inputFrameClock_;
+                hasOnset_ = true;
+            }
+            onsetBaseline_ += (rms - onsetBaseline_) * 0.0025f;
+            previousInputRms_ = rms;
             inputPeak_.store(peak, std::memory_order_relaxed);
-            inputRms_.store(static_cast<float>(std::sqrt(sum / (static_cast<double>(frames) * 2.0))),
-                            std::memory_order_relaxed);
+            inputRms_.store(rms, std::memory_order_relaxed);
             return oboe::DataCallbackResult::Continue;
         }
         if (stream->getDirection() != oboe::Direction::Output) return oboe::DataCallbackResult::Continue;
@@ -303,6 +357,8 @@ public:
         drainCommands();
         dsp_.beginBlock();
         sampleDsp_.beginBlock();
+        isolator_.beginBlock();
+        beatRepeat_.beginBlock(bpm_.load(std::memory_order_relaxed));
         auto* output = static_cast<float*>(audioData);
         double sum = 0.0;
         double sampleSum = 0.0;
@@ -323,7 +379,9 @@ public:
             if (inputEnabled_.load(std::memory_order_relaxed) && !ring_.pop(inputLeft, inputRight)) {
                 ringUnderruns_.fetch_add(1, std::memory_order_relaxed);
             }
-            const auto effected = dsp_.process(inputLeft, inputRight);
+            const auto filtered = dsp_.process(inputLeft, inputRight);
+            const auto isolated = isolator_.process(filtered.left, filtered.right);
+            const auto effected = beatRepeat_.process(isolated.left, isolated.right);
             float sampleDryLeft = 0.0f;
             float sampleDryRight = 0.0f;
             float sampleFxLeft = 0.0f;
@@ -471,6 +529,8 @@ private:
     StereoRing ring_;
     djfx::DspCore dsp_;
     djfx::DspCore sampleDsp_;
+    djfx::ThreeBandIsolator isolator_{kSampleRate};
+    djfx::BeatRepeatCore beatRepeat_{kSampleRate};
     djfx::SamplerCore sampler_;
     std::atomic<int> state_{0};
     std::atomic<int> lastError_{0};
@@ -496,6 +556,17 @@ private:
     std::array<std::atomic<int>, 12> diagnostics_{};
     std::atomic<std::uint32_t> ringOverruns_{0};
     std::atomic<std::uint32_t> ringUnderruns_{0};
+    static constexpr std::uint32_t kOnsetCapacity = 64U;
+    std::array<std::atomic<std::uint32_t>, kOnsetCapacity> onsetEvents_{};
+    std::uint32_t inputFrameClock_ = 0;
+    std::uint32_t onsetWrite_ = 0;
+    std::uint32_t lastOnsetFrame_ = 0;
+    float onsetBaseline_ = 0.0f;
+    float previousInputRms_ = 0.0f;
+    bool hasOnset_ = false;
+    std::atomic<std::uint32_t> publishedFrameClock_{0};
+    std::atomic<std::uint32_t> publishedOnsetWrite_{0};
+    std::atomic<std::uint32_t> onsetRead_{0};
     std::array<std::atomic<djfx::SampleBuffer*>, djfx::kSamplerPadCount> sampleSlots_{};
     std::array<std::atomic<std::uint64_t>, djfx::kSamplerPadCount> padConfigs_{};
     std::array<Command, kCommandCapacity> commands_{};
@@ -575,6 +646,28 @@ extern "C" JNIEXPORT void JNICALL
 Java_cloud_gettothe_djfx_NativeAudio_nativeSetFx(JNIEnv*, jobject, jlong handle, jint type, jfloat wet,
                                                   jfloat cutoffHz, jfloat delayMs, jboolean bypassed) {
     if (auto* engine = getEngine(handle)) engine->setFx(type, wet, cutoffHz, delayMs, bypassed == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeBeatSnapshot(JNIEnv* env, jobject, jlong handle) {
+    const auto values = getEngine(handle) == nullptr ? std::array<jint, 18>{} : getEngine(handle)->beatSnapshot();
+    jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
+    if (result != nullptr) env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
+    return result;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeSetIsolator(JNIEnv*, jobject, jlong handle, jboolean enabled,
+                                                        jfloat lowGain, jfloat midGain, jfloat highGain) {
+    if (auto* engine = getEngine(handle)) {
+        engine->setIsolator(enabled == JNI_TRUE, lowGain, midGain, highGain);
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeSetBeatRepeat(JNIEnv*, jobject, jlong handle, jboolean enabled,
+                                                          jint divisionIndex) {
+    if (auto* engine = getEngine(handle)) engine->setBeatRepeat(enabled == JNI_TRUE, divisionIndex);
 }
 
 extern "C" JNIEXPORT void JNICALL
