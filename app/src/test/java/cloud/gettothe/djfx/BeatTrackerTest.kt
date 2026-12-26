@@ -12,8 +12,7 @@ class BeatTrackerTest {
         var estimate = BeatEstimate()
         val events = IntArray(9) { it * 24_000 }
         for (end in 0..8) {
-            val snapshot = intArrayOf(events[end], end + 1, *events.copyOfRange(0, end + 1))
-            estimate = tracker.update(snapshot)
+            estimate = tracker.update(intArrayOf(events[end], 1, events[end]))
         }
         assertEquals(120, estimate.bpm)
         assertTrue(estimate.confidence >= 0.55f)
@@ -27,14 +26,14 @@ class BeatTrackerTest {
         var estimate = BeatEstimate()
         val events = IntArray(9) { it * 12_000 }
         for (end in 0..8) {
-            estimate = tracker.update(intArrayOf(events[end], end + 1, *events.copyOfRange(0, end + 1)))
+            estimate = tracker.update(intArrayOf(events[end], 1, events[end]))
         }
         assertEquals(120, estimate.bpm)
 
-        val beforeAnchor = tracker.update(intArrayOf(120_000, 0))
+        val beforeAnchor = tracker.update(intArrayOf(240_000, 0))
         assertFalse(beforeAnchor.manual)
         tracker.setManualBpm(120, alignAtCurrentFrame = false)
-        val unknown = tracker.update(intArrayOf(124_800, 0))
+        val unknown = tracker.update(intArrayOf(244_800, 0))
         assertTrue(unknown.manual)
         assertFalse(unknown.phaseKnown)
     }
