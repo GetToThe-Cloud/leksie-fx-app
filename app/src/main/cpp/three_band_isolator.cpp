@@ -59,6 +59,14 @@ ThreeBandIsolator::ThreeBandIsolator(int sampleRate) noexcept
       lowLeft2_(lowPass(static_cast<float>(sampleRate_), 250.0f)),
       lowRight1_(lowPass(static_cast<float>(sampleRate_), 250.0f)),
       lowRight2_(lowPass(static_cast<float>(sampleRate_), 250.0f)),
+      midHighLeft1_(highPass(static_cast<float>(sampleRate_), 250.0f)),
+      midHighLeft2_(highPass(static_cast<float>(sampleRate_), 250.0f)),
+      midHighRight1_(highPass(static_cast<float>(sampleRate_), 250.0f)),
+      midHighRight2_(highPass(static_cast<float>(sampleRate_), 250.0f)),
+      midLowLeft1_(lowPass(static_cast<float>(sampleRate_), 2500.0f)),
+      midLowLeft2_(lowPass(static_cast<float>(sampleRate_), 2500.0f)),
+      midLowRight1_(lowPass(static_cast<float>(sampleRate_), 2500.0f)),
+      midLowRight2_(lowPass(static_cast<float>(sampleRate_), 2500.0f)),
       highLeft1_(highPass(static_cast<float>(sampleRate_), 2500.0f)),
       highLeft2_(highPass(static_cast<float>(sampleRate_), 2500.0f)),
       highRight1_(highPass(static_cast<float>(sampleRate_), 2500.0f)),
@@ -90,10 +98,12 @@ StereoFrame ThreeBandIsolator::process(float left, float right) noexcept {
 
     const float lowL = lowLeft2_.process(lowLeft1_.process(inLeft));
     const float lowR = lowRight2_.process(lowRight1_.process(inRight));
+    const float midHighL = midHighLeft2_.process(midHighLeft1_.process(inLeft));
+    const float midHighR = midHighRight2_.process(midHighRight1_.process(inRight));
+    const float midL = midLowLeft2_.process(midLowLeft1_.process(midHighL));
+    const float midR = midLowRight2_.process(midLowRight1_.process(midHighR));
     const float highL = highLeft2_.process(highLeft1_.process(inLeft));
     const float highR = highRight2_.process(highRight1_.process(inRight));
-    const float midL = inLeft - lowL - highL;
-    const float midR = inRight - lowR - highR;
     return {DspCore::limit(lowL * lowGain_ + midL * midGain_ + highL * highGain_),
             DspCore::limit(lowR * lowGain_ + midR * midGain_ + highR * highGain_)};
 }
@@ -101,6 +111,10 @@ StereoFrame ThreeBandIsolator::process(float left, float right) noexcept {
 void ThreeBandIsolator::reset() noexcept {
     lowLeft1_.z1 = lowLeft1_.z2 = lowLeft2_.z1 = lowLeft2_.z2 = 0.0f;
     lowRight1_.z1 = lowRight1_.z2 = lowRight2_.z1 = lowRight2_.z2 = 0.0f;
+    midHighLeft1_.z1 = midHighLeft1_.z2 = midHighLeft2_.z1 = midHighLeft2_.z2 = 0.0f;
+    midHighRight1_.z1 = midHighRight1_.z2 = midHighRight2_.z1 = midHighRight2_.z2 = 0.0f;
+    midLowLeft1_.z1 = midLowLeft1_.z2 = midLowLeft2_.z1 = midLowLeft2_.z2 = 0.0f;
+    midLowRight1_.z1 = midLowRight1_.z2 = midLowRight2_.z1 = midLowRight2_.z2 = 0.0f;
     highLeft1_.z1 = highLeft1_.z2 = highLeft2_.z1 = highLeft2_.z2 = 0.0f;
     highRight1_.z1 = highRight1_.z2 = highRight2_.z1 = highRight2_.z2 = 0.0f;
     lowGain_ = midGain_ = highGain_ = 1.0f;
