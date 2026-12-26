@@ -944,6 +944,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     }
 
     fun close() {
+        cancelBuildup()
         audioManager.unregisterAudioDeviceCallback(this)
         audioManager.abandonAudioFocusRequest(focusRequest)
         pollExecutor.shutdownNow()
