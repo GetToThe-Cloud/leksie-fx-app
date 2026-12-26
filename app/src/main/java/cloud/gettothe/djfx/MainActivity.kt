@@ -1,0 +1,110 @@
+package cloud.gettothe.djfx
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+
+class MainActivity : ComponentActivity() {
+    private lateinit var audioController: AudioController
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        audioController = AudioController(this)
+        setContent {
+            val state by audioController.state.collectAsState()
+            var sampleTarget by remember { mutableIntStateOf(state.selectedPad) }
+            var confirmReplace by remember { mutableStateOf(false) }
+            val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) audioController.importSample(sampleTarget, uri)
+            }
+            val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) audioController.startLive()
+                else audioController.permissionDenied()
+            }
+
+            if (confirmReplace) {
+                AlertDialog(
+                    onDismissRequest = { confirmReplace = false },
+                    title = { Text("Replace pad audio?") },
+                    text = { Text("The current file assigned to this pad will be replaced.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            confirmReplace = false
+                            audioPicker.launch(arrayOf("audio/*"))
+                        }) { Text("CHOOSE FILE") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmReplace = false }) { Text("CANCEL") }
+                    },
+                )
+            }
+
+            DisposableEffect(state.engineState) {
+                if (state.engineState == EngineState.RUNNING) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            }
+
+            PerformanceScreen(
+                state = state,
+                onLiveStart = {
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        audioController.startLive()
+                    } else {
+                        permissionRequest.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                onTestStart = audioController::startTestMode,
+                onStop = audioController::stop,
+                onSelectInput = audioController::selectInput,
+                onSelectOutput = audioController::selectOutput,
+                onEffect = audioController::setEffect,
+                onWet = audioController::setWet,
+                onCutoff = audioController::setCutoff,
+                onDelayBeats = audioController::setDelayBeats,
+                onBpm = audioController::setBpm,
+                onBypass = audioController::toggleBypass,
+                onPanic = audioController::togglePanicMute,
+                onSampleGain = audioController::setSampleGain,
+                onOutputGain = audioController::setOutputGain,
+                onSelectPad = audioController::selectPad,
+                onTriggerPad = audioController::triggerPad,
+                onStopSamples = audioController::stopAllSamples,
+                onLoadSample = { index ->
+                    sampleTarget = index
+                    if (state.pads.getOrNull(index)?.loaded == true) confirmReplace = true
+                    else audioPicker.launch(arrayOf("audio/*"))
+                },
+            )
+        }
+    }
+
+    override fun onStop() {
+        if (::audioController.isInitialized) audioController.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (::audioController.isInitialized) audioController.close()
+        super.onDestroy()
+    }
+}
