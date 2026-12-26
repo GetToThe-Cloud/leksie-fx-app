@@ -1,3 +1,4 @@
+#include "../../main/cpp/audio_ring.h"
 #include "../../main/cpp/dsp_core.h"
 #include "../../main/cpp/three_band_isolator.h"
 #include "../../main/cpp/beat_repeat_core.h"
@@ -373,6 +374,57 @@ void testBuildupGeneratesBoundedOriginalEffects() {
     require(peak <= 0.999f, "buildup output stays under the limiter ceiling");
 }
 
+
+void testStereoRingInterpolatesFractionalFrames() {
+    djfx::StereoRing ring;
+    const std::array<float, 12> source{
+        0.0f, 0.0f, 1.0f, 1.0f, 2.0f, 2.0f, 3.0f, 3.0f, 4.0f, 4.0f, 5.0f, 5.0f
+    };
+    require(ring.push(source.data(), 6) == 0, "ring accepts a complete input block");
+    float left = 0.0f;
+    float right = 0.0f;
+    const std::array<float, 4> expected{0.0f, 0.5f, 1.0f, 1.5f};
+    for (const float sample : expected) {
+        require(ring.popResampled(left, right, 0.5f), "fractional ring read has two source frames");
+        require(std::abs(left - sample) < 1e-5f && std::abs(right - sample) < 1e-5f,
+                "ring linearly interpolates stereo samples at the requested phase");
+    }
+    djfx::StereoRing empty;
+    require(!empty.popResampled(left, right, 1.0f), "empty ring reports an underflow without advancing");
+}
+
+void testAdaptiveDriftCorrectorTracksClockOffsetWithinBounds() {
+    for (const float sourceDriftPpm : {1500.0f, -1500.0f}) {
+        djfx::AdaptiveDriftCorrector corrector;
+        double queuedFrames = static_cast<double>(djfx::AdaptiveDriftCorrector::kTargetFrames);
+        double minimumFrames = queuedFrames;
+        double maximumFrames = queuedFrames;
+        float ratio = 1.0f;
+        for (int block = 0; block < 9000; ++block) {
+            ratio = corrector.update(static_cast<std::size_t>(queuedFrames), 480, 48000);
+            require(ratio >= 0.995f && ratio <= 1.005f, "drift correction stays within the 0.5 percent safety bound");
+            queuedFrames += (sourceDriftPpm / 1'000'000.0 + 1.0 - ratio) * 480.0;
+            minimumFrames = std::min(minimumFrames, queuedFrames);
+            maximumFrames = std::max(maximumFrames, queuedFrames);
+        }
+        require(minimumFrames > 128.0 && maximumFrames < 2048.0,
+                "synthetic independent clocks stay inside a safe ring occupancy window");
+        require(std::abs((ratio - 1.0f) * 1'000'000.0f - sourceDriftPpm) < 250.0f,
+                "adaptive ratio converges toward both positive and negative clock offsets");
+    }
+
+    djfx::AdaptiveDriftCorrector bounded;
+    float high = 1.0f;
+    float low = 1.0f;
+    for (int block = 0; block < 400; ++block) {
+        high = bounded.update(djfx::StereoRing::kCapacity, 480, 48000);
+    }
+    require(high <= 1.005f && high > 1.0f, "high ring fill increases the consumption ratio");
+    bounded.reset();
+    for (int block = 0; block < 400; ++block) low = bounded.update(0, 480, 48000);
+    require(low >= 0.995f && low < 1.0f, "low ring fill decreases the consumption ratio");
+}
+
 }
 
 int main() {
@@ -391,7 +443,9 @@ int main() {
     testIsolatorNeutralReconstructionAndCut();
     testBeatRepeatCapturesAndLoopsMusicalWindow();
     testBuildupGeneratesBoundedOriginalEffects();
-    std::cout << "15 native DSP and sampler checks passed\n";
+    testStereoRingInterpolatesFractionalFrames();
+    testAdaptiveDriftCorrectorTracksClockOffsetWithinBounds();
+    std::cout << "17 native DSP, ring and sampler checks passed\n";
     return 0;
 }
 
