@@ -102,6 +102,17 @@ internal data class PerformanceState(
     val cutoffHz: Float = 1_200f,
     val delayBeats: Float = 0.25f,
     val bpm: Int = 120,
+    val manualTempo: Boolean = false,
+    val detectedBpm: Int? = null,
+    val beatConfidence: Float = 0f,
+    val beatPhase: Float = 0f,
+    val phaseKnown: Boolean = false,
+    val isolatorEnabled: Boolean = false,
+    val lowBandDb: Float = 0f,
+    val midBandDb: Float = 0f,
+    val highBandDb: Float = 0f,
+    val beatRepeatEnabled: Boolean = false,
+    val beatRepeatDivision: Int = 2,
     val bypassed: Boolean = true,
     val panicMuted: Boolean = false,
 )
@@ -119,6 +130,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     private val generation = AtomicInteger(0)
     private val bankLoadGeneration = AtomicInteger(0)
     private val routeErrorQueued = AtomicBoolean(false)
+    private val beatTracker = BeatTracker()
     private val storedSampler = loadStoredSampler()
     private val initialBanks = markActiveBankLoading(storedSampler.banks, storedSampler.activeBankId)
     private val _state = MutableStateFlow(
@@ -204,6 +216,8 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     }
 
     private fun startRoute(inputDeviceId: Int, outputDeviceId: Int, testMode: Boolean) {
+        beatTracker.reset()
+        _state.update { it.copy(detectedBpm = null, beatConfidence = 0f, beatPhase = 0f, phaseKnown = false) }
         val token = generation.incrementAndGet()
         routeErrorQueued.set(false)
         _state.update {
@@ -231,6 +245,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                 delayMs(_state.value),
                 _state.value.bypassed,
             )
+            syncPhase3(_state.value)
             val result = NativeAudio.nativeStart(nativeHandle, inputDeviceId, outputDeviceId)
             if (token != generation.get()) {
                 NativeAudio.nativeStop(nativeHandle)
@@ -267,9 +282,55 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
 
     fun setBpm(value: Int) {
         val bpm = value.coerceIn(40, 240)
-        _state.update { it.copy(bpm = bpm) }
+        beatTracker.setManualBpm(bpm, alignAtCurrentFrame = false)
+        _state.update { it.copy(bpm = bpm, manualTempo = true) }
         NativeAudio.nativeSetBpm(nativeHandle, bpm)
         syncFx(_state.value)
+    }
+
+    fun tapTempo(value: Int) {
+        val bpm = value.coerceIn(40, 240)
+        beatTracker.setManualBpm(bpm, alignAtCurrentFrame = true)
+        _state.update { it.copy(bpm = bpm, manualTempo = true, beatPhase = 0f, phaseKnown = true, beatConfidence = 1f) }
+        NativeAudio.nativeSetBpm(nativeHandle, bpm)
+        syncFx(_state.value)
+    }
+
+    fun scaleTempo(factor: Float) {
+        if (!factor.isFinite() || factor <= 0f) return
+        val bpm = (_state.value.bpm * factor).toInt().coerceIn(40, 240)
+        beatTracker.setManualBpm(bpm, alignAtCurrentFrame = false, preservePhase = true)
+        _state.update { it.copy(bpm = bpm, manualTempo = true) }
+        NativeAudio.nativeSetBpm(nativeHandle, bpm)
+        syncFx(_state.value)
+    }
+
+    fun useDetectedTempo() {
+        val estimate = beatTracker.useAutomaticTempo()
+        val bpm = estimate.bpm?.takeIf { estimate.confidence >= 0.55f } ?: _state.value.bpm
+        _state.update {
+            it.copy(manualTempo = false, bpm = bpm, detectedBpm = estimate.bpm,
+                beatConfidence = estimate.confidence, beatPhase = estimate.phase, phaseKnown = estimate.phaseKnown)
+        }
+        NativeAudio.nativeSetBpm(nativeHandle, bpm)
+        syncFx(_state.value)
+    }
+
+    fun setIsolator(enabled: Boolean, lowDb: Float, midDb: Float, highDb: Float) {
+        _state.update {
+            it.copy(
+                isolatorEnabled = enabled,
+                lowBandDb = lowDb.coerceIn(-24f, 6f),
+                midBandDb = midDb.coerceIn(-24f, 6f),
+                highBandDb = highDb.coerceIn(-24f, 6f),
+            )
+        }
+        syncPhase3(_state.value)
+    }
+
+    fun setBeatRepeat(enabled: Boolean, division: Int) {
+        _state.update { it.copy(beatRepeatEnabled = enabled, beatRepeatDivision = division.coerceIn(0, 4)) }
+        syncPhase3(_state.value)
     }
 
     fun toggleBypass() {
@@ -710,6 +771,18 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         )
     }
 
+    private fun syncPhase3(current: PerformanceState) {
+        fun linearGain(db: Float): Float = Math.pow(10.0, db.coerceIn(-24f, 6f) / 20.0).toFloat()
+        NativeAudio.nativeSetIsolator(
+            nativeHandle,
+            current.isolatorEnabled,
+            linearGain(current.lowBandDb),
+            linearGain(current.midBandDb),
+            linearGain(current.highBandDb),
+        )
+        NativeAudio.nativeSetBeatRepeat(nativeHandle, current.beatRepeatEnabled, current.beatRepeatDivision)
+    }
+
     private fun delayMs(current: PerformanceState): Float =
         (60_000f / current.bpm.toFloat()) * current.delayBeats
 
@@ -743,6 +816,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         val values = NativeAudio.nativeDiagnostics(nativeHandle)
         val meters = NativeAudio.nativeMeters(nativeHandle)
         val padProgress = NativeAudio.nativePadProgress(nativeHandle)
+        val beat = if (nativeState == 1) beatTracker.update(NativeAudio.nativeBeatSnapshot(nativeHandle)) else null
         if (nativeState == 2 && routeErrorQueued.compareAndSet(false, true)) {
             val errorCode = NativeAudio.nativeLastError(nativeHandle)
             val message = startError(errorCode)
@@ -750,6 +824,11 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
             commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
             audioManager.abandonAudioFocusRequest(focusRequest)
         } else if (nativeState == 1) {
+            val observation = beat ?: BeatEstimate()
+            val current = _state.value
+            val detected = observation.bpm?.takeIf { !observation.manual && observation.confidence >= 0.55f }
+            val effectiveBpm = if (!current.manualTempo && detected != null) detected else current.bpm
+            if (effectiveBpm != current.bpm) NativeAudio.nativeSetBpm(nativeHandle, effectiveBpm)
             val diagnostics = StreamDiagnostics(
                 inputRate = values.getOrElse(1) { 0 },
                 outputRate = values.getOrElse(2) { 0 },
@@ -775,6 +854,11 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                     outputRms = meters.getOrElse(3) { 0f },
                     samplePeak = meters.getOrElse(4) { 0f },
                     sampleRms = meters.getOrElse(5) { 0f },
+                    bpm = if (!it.manualTempo && detected != null) detected else it.bpm,
+                    detectedBpm = detected,
+                    beatConfidence = observation.confidence,
+                    beatPhase = observation.phase,
+                    phaseKnown = observation.phaseKnown,
                     padProgress = (0 until 16).map { padProgress.getOrElse(it) { -1f } },
                 )
             }
