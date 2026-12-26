@@ -21,6 +21,7 @@ android {
         }
         externalNativeBuild {
             cmake {
+                arguments.add("-DANDROID_STL=c++_shared")
                 cppFlags.addAll(listOf("-std=c++17", "-fno-exceptions", "-fno-rtti"))
             }
         }
