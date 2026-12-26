@@ -1,3 +1,12 @@
+## 0.3.0 — Phase 3 DSP preview
+
+- Add a neutral-reconstructing three-band isolator with smoothed −24 to +6 dB band controls.
+- Add sample-window beat repeat at 1/1, 1/2, 1/4, 1/8 and 1/16 beat divisions.
+- Add live PCM onset snapshots and a Kotlin tempo/phase tracker with confidence, manual override and half/double BPM correction.
+- Add phase-aware 1/2/4/8-bar buildup macros with original filtered noise, rising tone and accelerating snare-like roll.
+- Add native and Kotlin regression coverage for isolator reconstruction, repeat windows, buildup output, tempo and macro scheduling.
+- Break/release FX and editable combo presets remain open Phase 3 work; physical hardware and timing acceptance have not been run.
+
 # Changelog
 
 ## 0.2.0 — Phase 2 sampler
