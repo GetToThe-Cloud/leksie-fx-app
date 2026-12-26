@@ -35,6 +35,7 @@
 
 ## Milestone 4 — production hardening
 
-- [ ] Adaptive input/output drift correction, extended lifecycle/stress review, accessibility and RX3 routing acceptance.
-- [ ] Documented round-trip latency and hardware acceptance on the target setup.
+- [x] Adaptive input/output drift correction with bounded ring occupancy feedback, callback-safe fractional interpolation, lifecycle race hardening and accessibility improvements.
+- [ ] RX3 routing acceptance on the target hardware; follow `hardware-test-plan.md` and record results.
+- [ ] Documented round-trip latency and full hardware acceptance on the target setup.
 - [x] Configure a user-owned signing key in encrypted GitHub repository secrets for signed releases.
