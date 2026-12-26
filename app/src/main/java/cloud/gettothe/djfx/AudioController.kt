@@ -826,8 +826,9 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         } else if (nativeState == 1) {
             val observation = beat ?: BeatEstimate()
             val current = _state.value
-            val detected = observation.bpm?.takeIf { !observation.manual && observation.confidence >= 0.55f }
-            val effectiveBpm = if (!current.manualTempo && detected != null) detected else current.bpm
+            val detected = observation.detectedBpm
+            val automaticBpm = observation.bpm?.takeIf { !observation.manual && observation.confidence >= 0.55f }
+            val effectiveBpm = if (!current.manualTempo && automaticBpm != null) automaticBpm else current.bpm
             if (effectiveBpm != current.bpm) NativeAudio.nativeSetBpm(nativeHandle, effectiveBpm)
             val diagnostics = StreamDiagnostics(
                 inputRate = values.getOrElse(1) { 0 },
@@ -854,7 +855,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                     outputRms = meters.getOrElse(3) { 0f },
                     samplePeak = meters.getOrElse(4) { 0f },
                     sampleRms = meters.getOrElse(5) { 0f },
-                    bpm = if (!it.manualTempo && detected != null) detected else it.bpm,
+                    bpm = if (!it.manualTempo && automaticBpm != null) automaticBpm else it.bpm,
                     detectedBpm = detected,
                     beatConfidence = observation.confidence,
                     beatPhase = observation.phase,
