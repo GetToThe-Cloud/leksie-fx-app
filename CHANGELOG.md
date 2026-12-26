@@ -1,3 +1,13 @@
+# Changelog
+
+## Unreleased — Phase 4 hardening
+
+- Add bounded adaptive input/output clock drift correction with fractional stereo ring-buffer reads and visible applied correction diagnostics.
+- Harden USB route loss handling during startup and active playback, and serialize poller shutdown before native engine destruction.
+- Add accessible level-meter semantics and increase compact controls to 48 dp touch targets.
+- Add host tests for ring interpolation, occupancy convergence in both drift directions and correction bounds.
+- RX3 and UCA202 routing, physical latency, tablet accessibility and sustained hardware acceptance remain to be tested on the target setup.
+
 ## 0.3.0 — Phase 3 DSP preview
 
 - Add a neutral-reconstructing three-band isolator with smoothed −24 to +6 dB band controls.
