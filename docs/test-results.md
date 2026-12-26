@@ -4,10 +4,10 @@
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Kotlin JVM tests | Pending first GitHub Actions run | `TapTempoTest` covers steady taps, ignored outliers and timeout reset |
-| Native DSP host tests | Pending first GitHub Actions run | CMake/CTest covers silence, wet-zero passthrough, finite values and bounded echo/limiter output |
-| Android lint and debug APK | Pending first GitHub Actions run | `.github/workflows/ci.yml` |
-| Compose instrumentation smoke | Configured as manual emulator job | `.github/workflows/ci.yml` |
+| Kotlin JVM tests | Passed (3 test methods) | `testDebugUnitTest` in [GitHub Actions run 51945024601](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51945024601) |
+| Native DSP host tests | Passed (1 CTest executable, 5 DSP checks) | `ctest --output-on-failure` in [GitHub Actions run 51945024601](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51945024601) |
+| Android lint and debug APK | Passed; ARM64 and x86_64 APK built | `lintDebug` and `assembleDebug` in [GitHub Actions run 51945024601](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51945024601); artifact `DJ-Performance-FX-v0.1.0-02a2936-debug` |
+| Compose instrumentation smoke | Not run; available as a manual emulator job | `.github/workflows/ci.yml` |
 
 ## Physical hardware
 
