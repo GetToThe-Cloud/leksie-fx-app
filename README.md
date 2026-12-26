@@ -18,7 +18,7 @@ Requirements: JDK 17, Android SDK Platform 36, Android NDK `27.2.12479018`, CMak
 ./gradlew.bat testDebugUnitTest lintDebug assembleDebug
 ```
 
-The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the APK, a SHA-256 file, build metadata, and test reports in the private repository's **Actions → Android CI → Artifacts**. Download the artifact ZIP while signed into GitHub, extract it, transfer the APK to the tablet, then allow installation from that file manager when Android asks. The debug key is ephemeral on GitHub runners; an APK from a later run may require uninstalling the previous debug build and can remove its app-private sample assignments.
+The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the development debug APK, a SHA-256 file, build metadata, and test reports in **Actions → Android CI → Artifacts**. The signed v0.1.0 test release is available on [GetToTheCloud](https://www.gettothe.cloud/dj-performance-fx/) or [GitHub Releases](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.1.0). Download the artifact ZIP while signed into GitHub, extract it, transfer the APK to the tablet, then allow installation from that file manager when Android asks. The debug key is ephemeral on GitHub runners; an APK from a later run may require uninstalling the previous debug build and can remove its app-private sample assignments.
 
 ## First use
 
@@ -38,4 +38,4 @@ See [audio routing](docs/audio-routing.md), [hardware test plan](docs/hardware-t
 - USB clock drift is not actively resampled yet. Ring overflow and underflow are counted and shown; long-duration full-duplex stability needs the documented hardware test.
 - Bypass and panic mute are software controls. The app cannot pass audio through after Android, USB, power or app failure.
 - The app stops audio when it leaves the foreground. Bluetooth routes are excluded because their monitoring latency is unsuitable for live effects.
-- No signed release APK exists until the user's private signing key and encrypted GitHub secrets are configured.
+- A signed v0.1.0 pre-release is available from the [public release page](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.1.0). No physical hardware validation is recorded yet.
