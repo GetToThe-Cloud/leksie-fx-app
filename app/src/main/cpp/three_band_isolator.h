@@ -30,6 +30,8 @@ private:
     static Biquad highPass(float sampleRate, float cutoff) noexcept;
     int sampleRate_;
     Biquad lowLeft1_, lowLeft2_, lowRight1_, lowRight2_;
+    Biquad midHighLeft1_, midHighLeft2_, midHighRight1_, midHighRight2_;
+    Biquad midLowLeft1_, midLowLeft2_, midLowRight1_, midLowRight2_;
     Biquad highLeft1_, highLeft2_, highRight1_, highRight2_;
     float lowGain_ = 1.0f;
     float midGain_ = 1.0f;
