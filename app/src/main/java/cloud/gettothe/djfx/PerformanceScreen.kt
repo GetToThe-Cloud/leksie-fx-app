@@ -112,6 +112,11 @@ internal fun PerformanceScreen(
     onDucking: (Boolean, Float, Float, Float) -> Unit,
     onImportBank: () -> Unit,
     onExportBank: (String) -> Unit,
+    onTapBpm: (Int) -> Unit = {},
+    onAutoTempo: () -> Unit = {},
+    onScaleTempo: (Float) -> Unit = {},
+    onSetIsolator: (Boolean, Float, Float, Float) -> Unit = { _, _, _, _ -> },
+    onSetBeatRepeat: (Boolean, Int) -> Unit = { _, _ -> },
 ) {
     var editingTarget by remember { mutableStateOf<Pair<String, PadInfo>?>(null) }
     var renameBankId by remember { mutableStateOf<String?>(null) }
@@ -120,7 +125,8 @@ internal fun PerformanceScreen(
     MaterialTheme {
         Box(Modifier.fillMaxSize().background(Ink).testTag("performance-screen")) {
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Header(state = state, onBpm = onBpm, onTap = { onBpm(it) })
+                Header(state = state, onBpm = onBpm, onTap = onTapBpm,
+                    onAutoTempo = onAutoTempo, onScaleTempo = onScaleTempo)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PageButton("FULL FX", state.page == PerformancePage.FULL_FX, { onSetPage(PerformancePage.FULL_FX) }, Modifier.weight(1f))
                     PageButton("SAMPLER", state.page == PerformancePage.SAMPLER, { onSetPage(PerformancePage.SAMPLER) }, Modifier.weight(1f))
@@ -152,7 +158,7 @@ internal fun PerformanceScreen(
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                                     Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         RoutePanel(state, onSelectInput, onSelectOutput, onLiveStart, onTestStart, onStop)
-                                        FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain)
+                                        FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain, onSetIsolator, onSetBeatRepeat)
                                     }
                                     SamplerPanel(
                                         modifier = Modifier.weight(1.25f), state = state,
