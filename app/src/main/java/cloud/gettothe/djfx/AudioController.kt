@@ -52,6 +52,8 @@ internal data class StreamDiagnostics(
     val audioApi: Int = 0,
     val ringOverflowFrames: Int = 0,
     val ringUnderflowFrames: Int = 0,
+    val driftCorrectionPpm: Int = 0,
+    val ringFillFrames: Int = 0,
 )
 
 internal enum class EngineState { STOPPED, STARTING, RUNNING, ERROR }
@@ -137,6 +139,8 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     private val beatTracker = BeatTracker()
     private val buildupScheduler = BuildupMacroScheduler()
     private val macroLock = Any()
+    private val nativeLifecycleLock = Any()
+    private val closed = AtomicBoolean(false)
     private val storedSampler = loadStoredSampler()
     private val initialBanks = markActiveBankLoading(storedSampler.banks, storedSampler.activeBankId)
     private val _state = MutableStateFlow(
@@ -173,7 +177,21 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     }
 
     override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshDevices()
-    override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refreshDevices()
+
+    override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+        val active = _state.value
+        val removedIds = removedDevices.map { it.id }.toSet()
+        val activeInputId = active.diagnostics?.inputDeviceId?.takeIf { it >= 0 } ?: active.selectedInputId
+        val activeOutputId = active.diagnostics?.outputDeviceId?.takeIf { it >= 0 } ?: active.selectedOutputId
+        val inputLost = !active.testMode && activeInputId != null && activeInputId in removedIds
+        val outputLost = activeOutputId != null && activeOutputId in removedIds
+        if ((active.engineState == EngineState.RUNNING || active.engineState == EngineState.STARTING) &&
+            (inputLost || outputLost)
+        ) {
+            stopWithMessage("The selected USB route disconnected. Audio stopped; reconnect it and press Start.")
+        }
+        refreshDevices()
+    }
 
     override fun onAudioFocusChange(focusChange: Int) {
         if (focusChange != AudioManager.AUDIOFOCUS_GAIN && _state.value.engineState == EngineState.RUNNING) {
@@ -853,69 +871,73 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     }
 
     private fun pollNativeState() {
-        if (nativeHandle == 0L) return
-        val nativeState = NativeAudio.nativeState(nativeHandle)
-        val values = NativeAudio.nativeDiagnostics(nativeHandle)
-        val meters = NativeAudio.nativeMeters(nativeHandle)
-        val padProgress = NativeAudio.nativePadProgress(nativeHandle)
-        val beat = if (nativeState == 1) beatTracker.update(NativeAudio.nativeBeatSnapshot(nativeHandle)) else null
-        if (nativeState == 2 && routeErrorQueued.compareAndSet(false, true)) {
-            val errorCode = NativeAudio.nativeLastError(nativeHandle)
-            val message = startError(errorCode)
-            _state.update { it.copy(engineState = EngineState.ERROR, error = message, padProgress = List(16) { -1f }) }
-            commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
-            audioManager.abandonAudioFocusRequest(focusRequest)
-        } else if (nativeState == 1) {
-            val observation = beat ?: BeatEstimate()
-            val current = _state.value
-            val detected = observation.detectedBpm
-            val automaticBpm = observation.bpm?.takeIf { !observation.manual && observation.confidence >= 0.55f }
-            val effectiveBpm = if (!current.manualTempo && automaticBpm != null) automaticBpm else current.bpm
-            if (effectiveBpm != current.bpm) {
-                NativeAudio.nativeSetBpm(nativeHandle, effectiveBpm)
-                syncFx(current.copy(bpm = effectiveBpm))
-            }
-            val macro = synchronized(macroLock) {
-                val next = buildupScheduler.update(observation.phaseKnown, observation.phase)
-                NativeAudio.nativeSetBuildup(nativeHandle, next.running && !current.bypassed, next.progress, 0.7f)
-                next
-            }
-            val diagnostics = StreamDiagnostics(
-                inputRate = values.getOrElse(1) { 0 },
-                outputRate = values.getOrElse(2) { 0 },
-                inputChannels = values.getOrElse(3) { 0 },
-                outputChannels = values.getOrElse(4) { 0 },
-                inputBurst = values.getOrElse(5) { 0 },
-                outputBurst = values.getOrElse(6) { 0 },
-                inputBuffer = values.getOrElse(7) { 0 },
-                outputBuffer = values.getOrElse(8) { 0 },
-                inputDeviceId = values.getOrElse(9) { -1 },
-                outputDeviceId = values.getOrElse(10) { -1 },
-                audioApi = values.getOrElse(11) { 0 },
-                ringOverflowFrames = values.getOrElse(12) { 0 },
-                ringUnderflowFrames = values.getOrElse(13) { 0 },
-            )
-            _state.update {
-                it.copy(
-                    engineState = EngineState.RUNNING,
-                    diagnostics = diagnostics,
-                    inputPeak = meters.getOrElse(0) { 0f },
-                    inputRms = meters.getOrElse(1) { 0f },
-                    outputPeak = meters.getOrElse(2) { 0f },
-                    outputRms = meters.getOrElse(3) { 0f },
-                    samplePeak = meters.getOrElse(4) { 0f },
-                    sampleRms = meters.getOrElse(5) { 0f },
-                    bpm = if (!it.manualTempo && automaticBpm != null) automaticBpm else it.bpm,
-                    detectedBpm = detected,
-                    beatConfidence = observation.confidence,
-                    beatPhase = observation.phase,
-                    phaseKnown = observation.phaseKnown,
-                    buildupArmed = macro.armed,
-                    buildupRunning = macro.running,
-                    buildupBars = macro.bars,
-                    buildupProgress = macro.progress,
-                    padProgress = (0 until 16).map { padProgress.getOrElse(it) { -1f } },
+        synchronized(nativeLifecycleLock) {
+            if (nativeHandle == 0L || closed.get()) return@synchronized
+            val nativeState = NativeAudio.nativeState(nativeHandle)
+            val values = NativeAudio.nativeDiagnostics(nativeHandle)
+            val meters = NativeAudio.nativeMeters(nativeHandle)
+            val padProgress = NativeAudio.nativePadProgress(nativeHandle)
+            val beat = if (nativeState == 1) beatTracker.update(NativeAudio.nativeBeatSnapshot(nativeHandle)) else null
+            if (nativeState == 2 && routeErrorQueued.compareAndSet(false, true)) {
+                val errorCode = NativeAudio.nativeLastError(nativeHandle)
+                val message = startError(errorCode)
+                _state.update { it.copy(engineState = EngineState.ERROR, error = message, padProgress = List(16) { -1f }) }
+                commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
+                audioManager.abandonAudioFocusRequest(focusRequest)
+            } else if (nativeState == 1) {
+                val observation = beat ?: BeatEstimate()
+                val current = _state.value
+                val detected = observation.detectedBpm
+                val automaticBpm = observation.bpm?.takeIf { !observation.manual && observation.confidence >= 0.55f }
+                val effectiveBpm = if (!current.manualTempo && automaticBpm != null) automaticBpm else current.bpm
+                if (effectiveBpm != current.bpm) {
+                    NativeAudio.nativeSetBpm(nativeHandle, effectiveBpm)
+                    syncFx(current.copy(bpm = effectiveBpm))
+                }
+                val macro = synchronized(macroLock) {
+                    val next = buildupScheduler.update(observation.phaseKnown, observation.phase)
+                    NativeAudio.nativeSetBuildup(nativeHandle, next.running && !current.bypassed, next.progress, 0.7f)
+                    next
+                }
+                val diagnostics = StreamDiagnostics(
+                    inputRate = values.getOrElse(1) { 0 },
+                    outputRate = values.getOrElse(2) { 0 },
+                    inputChannels = values.getOrElse(3) { 0 },
+                    outputChannels = values.getOrElse(4) { 0 },
+                    inputBurst = values.getOrElse(5) { 0 },
+                    outputBurst = values.getOrElse(6) { 0 },
+                    inputBuffer = values.getOrElse(7) { 0 },
+                    outputBuffer = values.getOrElse(8) { 0 },
+                    inputDeviceId = values.getOrElse(9) { -1 },
+                    outputDeviceId = values.getOrElse(10) { -1 },
+                    audioApi = values.getOrElse(11) { 0 },
+                    ringOverflowFrames = values.getOrElse(12) { 0 },
+                    ringUnderflowFrames = values.getOrElse(13) { 0 },
+                    driftCorrectionPpm = values.getOrElse(14) { 0 },
+                    ringFillFrames = values.getOrElse(15) { 0 },
                 )
+                _state.update {
+                    it.copy(
+                        engineState = EngineState.RUNNING,
+                        diagnostics = diagnostics,
+                        inputPeak = meters.getOrElse(0) { 0f },
+                        inputRms = meters.getOrElse(1) { 0f },
+                        outputPeak = meters.getOrElse(2) { 0f },
+                        outputRms = meters.getOrElse(3) { 0f },
+                        samplePeak = meters.getOrElse(4) { 0f },
+                        sampleRms = meters.getOrElse(5) { 0f },
+                        bpm = if (!it.manualTempo && automaticBpm != null) automaticBpm else it.bpm,
+                        detectedBpm = detected,
+                        beatConfidence = observation.confidence,
+                        beatPhase = observation.phase,
+                        phaseKnown = observation.phaseKnown,
+                        buildupArmed = macro.armed,
+                        buildupRunning = macro.running,
+                        buildupBars = macro.bars,
+                        buildupProgress = macro.progress,
+                        padProgress = (0 until 16).map { padProgress.getOrElse(it) { -1f } },
+                    )
+                }
             }
         }
     }
@@ -945,11 +967,16 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     }
 
     fun close() {
+        if (!closed.compareAndSet(false, true)) return
         cancelBuildup()
         audioManager.unregisterAudioDeviceCallback(this)
         audioManager.abandonAudioFocusRequest(focusRequest)
         pollExecutor.shutdownNow()
+        synchronized(nativeLifecycleLock) {
+            // Wait for a poll that entered JNI before shutdown; no later poll can use the native handle.
+        }
         scope.cancel()
+        bankLoadGeneration.incrementAndGet()
         generation.incrementAndGet()
         commandExecutor.execute {
             NativeAudio.nativeStop(nativeHandle)
