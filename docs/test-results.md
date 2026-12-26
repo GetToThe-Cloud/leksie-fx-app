@@ -11,10 +11,10 @@
 | Phase 3 Kotlin tests, lint and Android debug build | Passed; ARM64 and x86_64 native builds | [GitHub Actions run 51982810607](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51982810607) |
 | Phase 3 native DSP host tests | Passed (CTest executable, 0 failures) | [GitHub Actions run 51982810607](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51982810607) |
 | Phase 3 debug APK artifact | Produced; 19,036,708-byte artifact | [BeatFlux-v0.2.0-9a834f7-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51982810607/artifacts/17925880678) |
-| Phase 4 Kotlin tests, lint and Android debug build | Passed; ARM64 and x86_64 native builds | [GitHub Actions run 52020951419](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52020951419) |
-| Phase 4 native DSP, ring interpolation and drift simulation | Passed; 17 host DSP/sampler checks, 0 CTest failures | [GitHub Actions run 52020951419](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52020951419) |
-| Phase 4 Compose accessibility instrumentation | Not run; manual emulator job was skipped | [GitHub Actions run 52020951419](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52020951419) |
-| Phase 4 installable debug APK artifact | Produced; 19,043,500-byte artifact | [BeatFlux-v0.2.0-19c715e-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52020951419/artifacts/17939194654) |
+| Phase 4 Kotlin tests, lint and Android debug build | Passed; ARM64 and x86_64 native builds | [GitHub Actions run 52022286073](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52022286073) |
+| Phase 4 native DSP, ring interpolation and drift simulation | Passed; 17 host DSP/sampler checks, 0 CTest failures | [GitHub Actions run 52022286073](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52022286073) |
+| Phase 4 Compose accessibility instrumentation | Not run; manual emulator job was skipped | [GitHub Actions run 52022286073](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52022286073) |
+| Phase 4 installable debug APK artifact | Produced; versionName 0.3.0, versionCode 3; 19,043,513 bytes | [BeatFlux-v0.3.0-4bb0c6f-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52022286073/artifacts/17940898186) |
 | Phase 3 Compose instrumentation | Not run; manual emulator job was skipped | [GitHub Actions run 51982810607](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51982810607) |
 | Installable debug APK artifact | Produced; 18,988,899-byte artifact | [BeatFlux-v0.2.0-c1004fc-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813/artifacts/17918625064) |
 
