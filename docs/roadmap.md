@@ -5,7 +5,7 @@
 - [x] Kotlin/Compose Android application, stable package ID, Gradle Wrapper and native CMake build.
 - [x] Oboe JNI engine skeleton, original tablet-first performance interface and tablet Compose preview.
 - [x] Initial Kotlin and native tests; GitHub Actions CI and installable debug artifact workflow.
-- [ ] First remote CI run green and APK artifact downloaded/verified.
+- [x] Remote CI is green and has produced an installable debug APK artifact; the signed release is distributed separately.
 
 ## Milestone 1 — hardware proof of concept
 
@@ -18,9 +18,12 @@
 
 ## Milestone 2 — full sampler
 
-- [ ] Multiple editable banks, per-pad label/gain/trim/fades and hold/loop/toggle modes.
-- [ ] Choke groups, optional quantization and music-only ducking.
-- [ ] Versioned offline bank import/export with archive validation and missing-file handling tests.
+- [x] Multiple editable banks, per-pad label/gain/trim/fades and hold/loop/toggle modes.
+- [x] Choke groups, optional quantization and music-only ducking.
+- [x] Versioned offline bank import/export with archive validation and missing-file handling tests.
+- [x] Dedicated Sampler page with 4/8/16 pad layouts, paging, progress display and sample-only output mode.
+- [ ] Compose instrumentation smoke tests on the Android emulator (GitHub Actions run 51959078914 is still running).
+- [ ] Physical tablet, USB interface and mixer acceptance; follow `hardware-test-plan.md` and report in `test-results.md`.
 
 ## Milestone 3 — DJ performance DSP
 
@@ -31,4 +34,4 @@
 
 - [ ] Adaptive input/output drift correction, extended lifecycle/stress review, accessibility and RX3 routing acceptance.
 - [ ] Documented round-trip latency and hardware acceptance on the target setup.
-- [ ] Configure a user-owned signing key in encrypted GitHub secrets before any signed private release.
+- [x] Configure a user-owned signing key in encrypted GitHub repository secrets for signed releases.
