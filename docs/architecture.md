@@ -39,7 +39,7 @@ The app stays in the foreground for performance. Leaving the foreground stops au
 
 ## Phase 3 DSP
 
-The live music path now runs through the existing filter/echo core, a complementary three-band isolator, a preallocated beat-repeat ring and a procedural buildup generator before sample mixing. The isolator uses cascaded Butterworth sections at 250 Hz and 2.5 kHz; its mid band is the residual after low and high so neutral settings reconstruct the original signal. Band gains are clamped to −24…+6 dB and smoothed in the output callback.
+The live music path now runs through the existing filter/echo core, a complementary three-band isolator, a preallocated beat-repeat ring and a procedural buildup generator before sample mixing. The isolator uses cascaded Linkwitz–Riley fourth-order sections at 250 Hz and 2.5 kHz. The low band is low-passed at 250 Hz, the middle band is high-passed at 250 Hz then low-passed at 2.5 kHz, and the high band is high-passed at 2.5 kHz. Neutral settings are regression-tested for flat magnitude across both crossover points. Band gains are clamped to −24…+6 dB and smoothed in the output callback.
 
 Beat repeat owns two preallocated two-second float rings. It records while disabled, freezes the most recent musical window when enabled, and loops 1/1, 1/2, 1/4, 1/8 or 1/16 of a beat. If there is not enough captured history yet, it stays on live audio until the selected window is available. The enable/disable mix is smoothed.
 
