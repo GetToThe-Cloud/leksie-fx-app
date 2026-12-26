@@ -522,8 +522,8 @@ private fun FxPanel(
             listOf(1, 2, 4, 8).forEach { bars ->
                 OutlinedButton(
                     onClick = { onArmBuildup(bars) },
-                    enabled = state.phaseKnown && state.engineState == EngineState.RUNNING &&
-                        !state.testMode && !state.buildupRunning && !state.buildupArmed,
+                    enabled = state.phaseKnown && state.engineState == EngineState.RUNNING && !state.testMode && !state.bypassed &&
+                        !state.buildupRunning && !state.buildupArmed,
                     modifier = Modifier.height(42.dp),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.buildupBars == bars) PanelRaised else Color.Transparent),
                 ) { Text("ARM $bars BAR", color = if (state.buildupBars == bars) Amber else TextMain, fontSize = 10.sp) }
