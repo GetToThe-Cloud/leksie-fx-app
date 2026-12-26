@@ -4,7 +4,7 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 
 ## 1. Install and identify routes
 
-1. Download the debug APK artifact from the Phase 3 pull request's GitHub Actions run and install it on the Galaxy Tab A9+. The workflow artifact expires after ten days and is an unsigned debug build, not a release APK.
+1. Download the latest installable debug APK artifact from the Phase 4 GitHub Actions run linked from the pull request and install it on the Galaxy Tab A9+. Workflow artifacts expire; this is a debug build, not a signed release APK.
 2. Connect the UCA202 through the USB-C OTG adapter/hub. Check whether the tablet can charge at the same time; record hub, charger and cable details.
 3. Open the app and confirm that the UCA202 appears independently as input and output. Record the names shown. Grant microphone permission only when prompted for live input.
 4. Start **SAMPLER TEST** at low level. Import a short user-owned mono file and a stereo file under ten seconds, trigger several pads, and verify that **STOP ALL SAMPLES** stops them. Confirm one-shot playback is not quantized.
@@ -26,13 +26,20 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 4. Arm 1, 2, 4 and 8-bar buildup macros with a known phase. Confirm the downbeat start, increasing noise/riser/roll, drop countdown and cancel behavior. Repeat with unknown phase and confirm arming is unavailable.
 5. Check PANIC, software bypass, route loss and STOP ALL separately while repeat or a macro is active. Verify bypass and route stop silence live FX and do not leave generated buildup running.
 
-## 4. Routing-specific acceptance
+## 4. Phase 4 lifecycle, drift and accessibility checks
+
+1. Start live USB at low gain and watch the displayed input/output rates, ring fill, drift trim and overflow/underflow counters for five minutes. Confirm ring fill settles around its 512-frame target and does not trend to empty or full. Record the observed correction range; the displayed ppm is the app's adjustment, not a hardware clock measurement.
+2. Repeat start, stop and sampler-only start 20 times. While stopped, switch between the app, Home and screen off/on. Confirm the engine restarts only after an explicit Start.
+3. Enable Android TalkBack. Navigate the route selectors, Start, Stop, meters, FX controls and sampler pads. Confirm the meters announce peak/RMS state, pad labels and playback state are read, and a pad can be triggered or selected with TalkBack.
+4. While running, remove the selected UCA202 route and verify immediate mute/stop with a visible message. Reconnect and confirm audio stays stopped until explicit Start. Repeat with input and output disconnects separately, then test permission revocation and audio-focus loss.
+
+## 5. Routing-specific acceptance
 
 - With the DJM-900NXS, check SND/RTN selection, Beat FX slot interaction, sampler audibility and the mixer disengage fallback.
-- With the RX3, separately test a quiet inline master route with a physical clean fallback, then sampler-only through AUX/LINE. Verify there is no master-to-active-input feedback loop.
+- With the RX3, first identify and record the actual input/output device names and connector route. At low gain, test a quiet inline master route only when a physical clean fallback is available. Then test sampler-only output through AUX/LINE with live input disabled. Confirm RX3 master output never feeds the active UCA202 input, listen for feedback before raising level, and verify unplugging either USB direction mutes/stops. Record the mixer channel/selector positions and cable path.
 - Test the actual OTG hub, USB cable length and charging setup intended for a set.
 
-## 5. Duration and diagnostics
+## 6. Duration and diagnostics
 
 - Run 30 minutes initially with passthrough, repeated FX changes and multiple sample pads. Save start/end diagnostics, approximate temperature, battery and any audible glitches.
 - Only after the first run is clean, run two hours continuously. Record all software ring underflow/overflow changes. These counters are not a complete Android platform xrun measure.
