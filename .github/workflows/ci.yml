@@ -63,7 +63,7 @@ jobs:
           mkdir -p packaging
           short_sha="${GITHUB_SHA::7}"
           echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
-          apk="DJ-Performance-FX-v0.2.0-${short_sha}-debug.apk"
+          apk="BeatFlux-v0.2.0-${short_sha}-debug.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "packaging/${apk}"
           sha256sum "packaging/${apk}" > "packaging/${apk}.sha256"
           printf 'version=0.2.0\nversionCode=2\ncommit=%s\nbuildType=debug\n' "$GITHUB_SHA" > packaging/build-info.txt
@@ -71,7 +71,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: DJ-Performance-FX-v0.2.0-${{ steps.package.outputs.short_sha }}-debug
+          name: BeatFlux-v0.2.0-${{ steps.package.outputs.short_sha }}-debug
           path: packaging/*
           if-no-files-found: error
           retention-days: 10
@@ -116,7 +116,7 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          profile: pixel_2
+          profile: pixel_c
           disable-animations: true
           script: ./gradlew --no-daemon connectedDebugAndroidTest
 

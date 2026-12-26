@@ -26,14 +26,14 @@ Requirements: JDK 17, Android SDK Platform 36, Android NDK `27.2.12479018`, CMak
 ./gradlew.bat testDebugUnitTest lintDebug assembleDebug
 ```
 
-The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the development debug APK, a SHA-256 file, build metadata, and test reports in **Actions → Android CI → Artifacts**. The signed v0.1.0 test release is available on [GetToTheCloud](https://www.gettothe.cloud/dj-performance-fx/) or [GitHub Releases](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.1.0). Download the artifact ZIP while signed into GitHub, extract it, transfer the APK to the tablet, then allow installation from that file manager when Android asks. The debug key is ephemeral on GitHub runners; an APK from a later run may require uninstalling the previous debug build and can remove its app-private sample assignments.
+The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the development debug APK, a SHA-256 file, build metadata, and test reports in **Actions → Android CI → Artifacts**. The signed v0.1.0 test release is available on the [public release page](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.1.0). Download a release APK, transfer it to the tablet, then allow installation from that file manager when Android asks. Signed releases use the same application ID and configured stable signing key so a newer release can update an earlier one.
 
 ## First use
 
 1. Connect the UCA202 to the Tab A9+ with a USB-C OTG adapter/hub and connect the RCA output to a LINE/AUX input on the mixer.
 2. Keep the mixer and PA muted or very low. Set the DJ mixer SEND low, start with the app output at its default 25%, then raise levels slowly while checking input/output meters.
-3. Use **SAMPLER TEST** first to confirm output and assigned user audio. Use **START LIVE USB** only after selecting the USB input and output and granting audio permission.
-4. Import user-owned WAV/MP3 files using **LOAD AUDIO**. Empty pads are selectable before an audio route starts. Replacing an assigned file asks for confirmation.
+3. Use **START SAMPLER OUTPUT** on the Sampler page (or **SAMPLER TEST** on Full FX) first to confirm output and assigned user audio without opening live input. Use **START LIVE USB** only after selecting the USB input and output and granting audio permission.
+4. Open **SAMPLER → EDIT MODE → EDIT PAD → LOAD AUDIO** to assign a file. Empty pads are selectable before an audio route starts. Replacing an assigned file asks for confirmation.
 5. **FX BYPASS** bypasses only the DSP effect and keeps dry audio and samples. **STOP ALL SAMPLES** stops sample voices. **PANIC MUTE** mutes the app's output; it is not a hardware fail-through.
 
 See [sampler guide and archive format](docs/sampler.md), [audio routing](docs/audio-routing.md), [hardware test plan](docs/hardware-test-plan.md), [architecture](docs/architecture.md), [decisions](docs/decisions.md), [release signing](docs/release-signing.md), and [roadmap](docs/roadmap.md).
