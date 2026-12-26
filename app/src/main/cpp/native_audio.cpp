@@ -1,3 +1,4 @@
+#include "audio_ring.h"
 #include "dsp_core.h"
 #include "sampler_core.h"
 #include "three_band_isolator.h"
@@ -26,42 +27,7 @@ constexpr std::size_t kRingMask = kRingFrames - 1U;
 constexpr std::size_t kMaxSampleFrames = static_cast<std::size_t>(kSampleRate) * 10U;
 constexpr std::size_t kCommandCapacity = 256;
 
-struct StereoRing final {
-    std::array<float, kRingFrames * 2U> samples{};
-    std::atomic<std::uint64_t> writeFrame{0};
-    std::atomic<std::uint64_t> readFrame{0};
-
-    void reset() noexcept {
-        writeFrame.store(0, std::memory_order_relaxed);
-        readFrame.store(0, std::memory_order_relaxed);
-    }
-
-    std::size_t push(const float* input, int frames) noexcept {
-        if (input == nullptr || frames <= 0) return 0;
-        const auto write = writeFrame.load(std::memory_order_relaxed);
-        const auto read = readFrame.load(std::memory_order_acquire);
-        const auto available = kRingFrames - static_cast<std::size_t>(write - read);
-        const auto count = std::min<std::size_t>(available, static_cast<std::size_t>(frames));
-        for (std::size_t frame = 0; frame < count; ++frame) {
-            const auto offset = static_cast<std::size_t>((write + frame) & kRingMask) * 2U;
-            samples[offset] = input[frame * 2U];
-            samples[offset + 1U] = input[frame * 2U + 1U];
-        }
-        writeFrame.store(write + count, std::memory_order_release);
-        return static_cast<std::size_t>(frames) - count;
-    }
-
-    bool pop(float& left, float& right) noexcept {
-        const auto read = readFrame.load(std::memory_order_relaxed);
-        const auto write = writeFrame.load(std::memory_order_acquire);
-        if (read == write) return false;
-        const auto offset = static_cast<std::size_t>(read & kRingMask) * 2U;
-        left = samples[offset];
-        right = samples[offset + 1U];
-        readFrame.store(read + 1U, std::memory_order_release);
-        return true;
-    }
-};
+using StereoRing = djfx::StereoRing;
 
 struct Sample final : djfx::SampleBuffer {
     explicit Sample(std::vector<float>&& samplesIn) : pcm(std::move(samplesIn)) {
@@ -104,6 +70,8 @@ public:
         sampler_.resetClock();
         lastError_.store(0, std::memory_order_relaxed);
         ring_.reset();
+        driftCorrector_.reset();
+        driftCorrectionPpm_.store(0, std::memory_order_relaxed);
         isolator_.reset();
         beatRepeat_.reset();
         buildup_.reset();
@@ -189,14 +157,16 @@ public:
     int state() const noexcept { return state_.load(std::memory_order_acquire); }
     int lastError() const noexcept { return lastError_.load(std::memory_order_relaxed); }
 
-    std::array<int, 14> diagnostics() const noexcept {
-        std::array<int, 14> result{};
+    std::array<int, 16> diagnostics() const noexcept {
+        std::array<int, 16> result{};
         for (std::size_t index = 0; index < diagnostics_.size(); ++index) {
             result[index] = diagnostics_[index].load(std::memory_order_relaxed);
         }
         result[0] = state();
         result[12] = static_cast<int>(std::min<std::uint32_t>(ringOverruns_.load(std::memory_order_relaxed), 0x7fffffffU));
         result[13] = static_cast<int>(std::min<std::uint32_t>(ringUnderruns_.load(std::memory_order_relaxed), 0x7fffffffU));
+        result[14] = driftCorrectionPpm_.load(std::memory_order_relaxed);
+        result[15] = static_cast<int>(ring_.occupancy());
         return result;
     }
 
@@ -360,6 +330,9 @@ public:
         }
         if (stream->getDirection() != oboe::Direction::Output) return oboe::DataCallbackResult::Continue;
 
+        const bool liveInput = inputEnabled_.load(std::memory_order_relaxed);
+        const float inputStep = liveInput ? driftCorrector_.update(ring_.occupancy(), frames, kSampleRate) : 1.0f;
+        driftCorrectionPpm_.store(liveInput ? driftCorrector_.correctionPpm() : 0, std::memory_order_relaxed);
         drainCommands();
         dsp_.beginBlock();
         sampleDsp_.beginBlock();
@@ -384,7 +357,7 @@ public:
         for (int32_t frame = 0; frame < frames; ++frame) {
             float inputLeft = 0.0f;
             float inputRight = 0.0f;
-            if (inputEnabled_.load(std::memory_order_relaxed) && !ring_.pop(inputLeft, inputRight)) {
+            if (inputEnabled_.load(std::memory_order_relaxed) && !ring_.popResampled(inputLeft, inputRight, inputStep)) {
                 ringUnderruns_.fetch_add(1, std::memory_order_relaxed);
             }
             const auto filtered = dsp_.process(inputLeft, inputRight);
@@ -564,6 +537,8 @@ private:
     std::atomic<float> duckReleaseMs_{180.0f};
     float duckEnvelope_ = 0.0f;
     std::array<std::atomic<int>, 12> diagnostics_{};
+    djfx::AdaptiveDriftCorrector driftCorrector_;
+    std::atomic<int> driftCorrectionPpm_{0};
     std::atomic<std::uint32_t> ringOverruns_{0};
     std::atomic<std::uint32_t> ringUnderruns_{0};
     static constexpr std::uint32_t kOnsetCapacity = 64U;
@@ -628,7 +603,7 @@ Java_cloud_gettothe_djfx_NativeAudio_nativeLastError(JNIEnv*, jobject, jlong han
 
 extern "C" JNIEXPORT jintArray JNICALL
 Java_cloud_gettothe_djfx_NativeAudio_nativeDiagnostics(JNIEnv* env, jobject, jlong handle) {
-    const auto values = getEngine(handle) == nullptr ? std::array<int, 14>{} : getEngine(handle)->diagnostics();
+    const auto values = getEngine(handle) == nullptr ? std::array<int, 16>{} : getEngine(handle)->diagnostics();
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
     if (result != nullptr) env->SetIntArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
     return result;
