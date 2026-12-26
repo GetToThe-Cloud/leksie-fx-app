@@ -1,6 +1,8 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <atomic>
 
 namespace djfx {
@@ -22,7 +24,7 @@ private:
     std::atomic<float> requestedProgress_{0.0f};
     std::atomic<float> requestedIntensity_{0.7f};
     float progress_ = 0.0f;
-    float intensity_ = 0.0f;
+    float currentLevel_ = 0.0f;
     float targetLevel_ = 0.0f;
     float filterAlpha_ = 0.0f;
     float noiseLeft_ = 0.0f;
