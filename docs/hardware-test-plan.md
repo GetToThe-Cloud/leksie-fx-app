@@ -18,13 +18,21 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 4. Raise gain only enough to confirm the limiter and clipping indicators. Lower the mixer send if the input meter clips; do not compensate for analog clipping in software.
 5. Disconnect USB while running at low level. Confirm output mutes/stops, an error is visible and reconnecting does not auto-resume. Test explicit restart, screen off/on, Home/Back, permission revoke/regrant and audio-focus loss.
 
-## 3. Routing-specific acceptance
+## 3. Phase 3 DSP acceptance
+
+1. At low input level, confirm the isolator is neutral at 0 dB and that each LOW/MID/HIGH control can cut and boost without audible clicks or sustained clipping.
+2. Feed a steady user-owned recording with clear transients. Record detected BPM and confidence, compare against manual BPM, use TAP to align phase, and check that text-entered BPM remains phase-unknown until aligned.
+3. Exercise repeat lengths 1/1, 1/2, 1/4, 1/8 and 1/16. Listen for stable loops, verify that enabling before a full capture window leaves the live feed intact, then disable and confirm a smooth return.
+4. Arm 1, 2, 4 and 8-bar buildup macros with a known phase. Confirm the downbeat start, increasing noise/riser/roll, drop countdown and cancel behavior. Repeat with unknown phase and confirm arming is unavailable.
+5. Check PANIC, software bypass, route loss and STOP ALL separately while repeat or a macro is active. Verify bypass and route stop silence live FX and do not leave generated buildup running.
+
+## 4. Routing-specific acceptance
 
 - With the DJM-900NXS, check SND/RTN selection, Beat FX slot interaction, sampler audibility and the mixer disengage fallback.
 - With the RX3, separately test a quiet inline master route with a physical clean fallback, then sampler-only through AUX/LINE. Verify there is no master-to-active-input feedback loop.
 - Test the actual OTG hub, USB cable length and charging setup intended for a set.
 
-## 4. Duration and diagnostics
+## 5. Duration and diagnostics
 
 - Run 30 minutes initially with passthrough, repeated FX changes and multiple sample pads. Save start/end diagnostics, approximate temperature, battery and any audible glitches.
 - Only after the first run is clean, run two hours continuously. Record all software ring underflow/overflow changes. These counters are not a complete Android platform xrun measure.
