@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
                 onScaleTempo = audioController::scaleTempo,
                 onSetIsolator = audioController::setIsolator,
                 onSetBeatRepeat = audioController::setBeatRepeat,
+                onArmBuildup = audioController::armBuildup,
+                onCancelBuildup = audioController::cancelBuildup,
                 onBypass = audioController::toggleBypass,
                 onPanic = audioController::togglePanicMute,
                 onSampleGain = audioController::setSampleGain,
