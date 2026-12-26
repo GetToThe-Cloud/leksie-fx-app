@@ -16,6 +16,9 @@ internal object NativeAudio {
     external fun nativePadProgress(handle: Long): FloatArray
     external fun nativeSetFx(handle: Long, type: Int, wet: Float, cutoffHz: Float, delayMs: Float, bypassed: Boolean)
     external fun nativeSetBpm(handle: Long, bpm: Int)
+    external fun nativeBeatSnapshot(handle: Long): IntArray
+    external fun nativeSetIsolator(handle: Long, enabled: Boolean, lowGain: Float, midGain: Float, highGain: Float)
+    external fun nativeSetBeatRepeat(handle: Long, enabled: Boolean, divisionIndex: Int)
     external fun nativeSetPadConfig(
         handle: Long,
         pad: Int,
