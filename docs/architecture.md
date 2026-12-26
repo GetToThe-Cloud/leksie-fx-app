@@ -37,3 +37,12 @@ The app stays in the foreground for performance. Leaving the foreground stops au
 - There is no hardware fail-through. Disconnects, power loss or a crash cannot restore raw mixer signal through the UCA202.
 - No sample or user audio is uploaded. Test tones are not included in this milestone.
 
+## Phase 3 DSP
+
+The live music path now runs through the existing filter/echo core, a complementary three-band isolator, a preallocated beat-repeat ring and a procedural buildup generator before sample mixing. The isolator uses cascaded Butterworth sections at 250 Hz and 2.5 kHz; its mid band is the residual after low and high so neutral settings reconstruct the original signal. Band gains are clamped to −24…+6 dB and smoothed in the output callback.
+
+Beat repeat owns two preallocated two-second float rings. It records while disabled, freezes the most recent musical window when enabled, and loops 1/1, 1/2, 1/4, 1/8 or 1/16 of a beat. If there is not enough captured history yet, it stays on live audio until the selected window is available. The enable/disable mix is smoothed.
+
+The input callback only computes block RMS, applies an onset threshold with a refractory interval and writes frame numbers to a fixed SPSC event ring. Kotlin drains those events from its 100 ms status poll and performs interval, confidence, half/double-tempo and phase calculations away from the audio callback. Manual BPM remains available; text entry leaves phase unknown, while live TAP aligns phase to the input sample clock.
+
+Buildup macros wait for a known downbeat and run for 1, 2, 4 or 8 bars in 4/4. The native generator precomputes its sine table at construction, then creates filtered noise, a rising tone and an accelerating snare-like roll without allocating in the callback. Its intensity is capped at 0.7 in the controller. Macro progress is driven by the phase estimate polled every 100 ms, so physical start-time accuracy has not been measured. Break/release FX and editable combination presets remain open Phase 3 work.
