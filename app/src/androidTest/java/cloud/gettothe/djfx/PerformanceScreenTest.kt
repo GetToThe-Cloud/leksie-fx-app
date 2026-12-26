@@ -2,6 +2,7 @@ package cloud.gettothe.djfx
 
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +28,14 @@ class PerformanceScreenTest {
         composeRule.onNodeWithTag("stop-all-samples").assertIsDisplayed()
         composeRule.onNodeWithTag("start-live").assertIsDisplayed()
         composeRule.onNodeWithTag("fx-bypass").assertIsDisplayed()
+    }
+
+    @Test
+    fun metersExposeAccessibleNamesAndPadCanBeActivated() {
+        composeRule.onNodeWithTag("input-meter").assertContentDescriptionEquals("INPUT audio meter")
+        composeRule.onNodeWithTag("output-meter").assertContentDescriptionEquals("OUTPUT audio meter")
+        composeRule.onNodeWithTag("pad-1").performClick()
+        composeRule.onNodeWithText("SELECTED PAD 01").assertIsDisplayed()
     }
 
     @Test
