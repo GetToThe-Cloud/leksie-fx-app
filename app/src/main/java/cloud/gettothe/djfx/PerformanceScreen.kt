@@ -312,7 +312,7 @@ private fun Header(
                         Text("2×", color = TextMain, fontSize = 11.sp)
                     }
                     Text(
-                        if (state.phaseKnown) "PHASE \${(state.beatPhase * 100).roundToInt()}% · \${(state.beatConfidence * 100).roundToInt()}% CONF"
+                        if (state.phaseKnown) "PHASE ${(state.beatPhase * 100).roundToInt()}% · ${(state.beatConfidence * 100).roundToInt()}% CONF"
                         else "PHASE UNKNOWN",
                         color = if (state.phaseKnown) Teal else TextMuted, fontSize = 9.sp,
                     )
@@ -507,7 +507,7 @@ private fun FxPanel(
             }
         }
         val beatText = if (state.phaseKnown) {
-            "Beat phase \${(state.beatPhase * 100f).roundToInt()}% · confidence \${(state.beatConfidence * 100f).roundToInt()}%"
+            "Beat phase ${(state.beatPhase * 100f).roundToInt()}% · confidence ${(state.beatConfidence * 100f).roundToInt()}%"
         } else {
             "Beat phase unknown · align with TAP before phase-aware scheduling"
         }
@@ -520,7 +520,7 @@ private fun BandFader(label: String, db: Float, modifier: Modifier = Modifier, o
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
-            Text("\${db.roundToInt()} dB", color = TextMain, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("${db.roundToInt()} dB", color = TextMain, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
         Slider(
             value = db.coerceIn(-24f, 6f),
