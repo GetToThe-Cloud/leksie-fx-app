@@ -1,446 +1,1 @@
-package cloud.gettothe.djfx
-
-import android.Manifest
-import android.content.Context
-import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.AudioDeviceCallback
-import android.media.AudioDeviceInfo
-import android.media.AudioFocusRequest
-import android.media.AudioManager
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import androidx.core.content.ContextCompat
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-
-internal data class DeviceOption(
-    val id: Int,
-    val label: String,
-    val isUsb: Boolean,
-)
-
-internal data class PadInfo(
-    val index: Int,
-    val name: String,
-    val loaded: Boolean = false,
-    val loading: Boolean = false,
-)
-
-internal data class StreamDiagnostics(
-    val inputRate: Int = 0,
-    val outputRate: Int = 0,
-    val inputChannels: Int = 0,
-    val outputChannels: Int = 0,
-    val inputBurst: Int = 0,
-    val outputBurst: Int = 0,
-    val inputBuffer: Int = 0,
-    val outputBuffer: Int = 0,
-    val inputDeviceId: Int = -1,
-    val outputDeviceId: Int = -1,
-    val audioApi: Int = 0,
-    val ringOverflowFrames: Int = 0,
-    val ringUnderflowFrames: Int = 0,
-)
-
-internal enum class EngineState { STOPPED, STARTING, RUNNING, ERROR }
-
-internal data class PerformanceState(
-    val inputs: List<DeviceOption> = emptyList(),
-    val outputs: List<DeviceOption> = emptyList(),
-    val selectedInputId: Int? = null,
-    val selectedOutputId: Int? = null,
-    val engineState: EngineState = EngineState.STOPPED,
-    val testMode: Boolean = false,
-    val error: String? = null,
-    val diagnostics: StreamDiagnostics? = null,
-    val inputPeak: Float = 0f,
-    val inputRms: Float = 0f,
-    val outputPeak: Float = 0f,
-    val outputRms: Float = 0f,
-    val pads: List<PadInfo> = (0 until 16).map { PadInfo(it, "PAD %02d".format(it + 1)) },
-    val selectedPad: Int = 0,
-    val sampleGain: Float = 0.7f,
-    val outputGain: Float = 0.25f,
-    val effect: Int = 2,
-    val wet: Float = 0.35f,
-    val cutoffHz: Float = 1_200f,
-    val delayBeats: Float = 0.25f,
-    val bpm: Int = 120,
-    val bypassed: Boolean = true,
-    val panicMuted: Boolean = false,
-)
-
-internal class AudioController(context: Context) : AudioDeviceCallback(), AudioManager.OnAudioFocusChangeListener {
-    private val appContext = context.applicationContext
-    private val audioManager = appContext.getSystemService(AudioManager::class.java)
-    private val prefs = appContext.getSharedPreferences("sample-bank-v1", Context.MODE_PRIVATE)
-    private val decoder = SampleDecoder(appContext)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val nativeHandle = NativeAudio.nativeCreate()
-    private val commandExecutor = Executors.newSingleThreadExecutor()
-    private val pollExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
-    private val generation = AtomicInteger(0)
-    private val routeErrorQueued = AtomicBoolean(false)
-    private val _state = MutableStateFlow(PerformanceState())
-    val state: StateFlow<PerformanceState> = _state.asStateFlow()
-
-    private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build(),
-        )
-        .setOnAudioFocusChangeListener(this)
-        .build()
-
-    init {
-        audioManager.registerAudioDeviceCallback(this, Handler(Looper.getMainLooper()))
-        refreshDevices()
-        pollExecutor.scheduleAtFixedRate(::pollNativeState, 0, 100, TimeUnit.MILLISECONDS)
-        restoreSamples()
-    }
-
-    override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshDevices()
-    override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refreshDevices()
-
-    override fun onAudioFocusChange(focusChange: Int) {
-        if (focusChange != AudioManager.AUDIOFOCUS_GAIN && _state.value.engineState == EngineState.RUNNING) {
-            stopWithMessage("Audio focus was lost. Audio stopped; press Start to resume.")
-        }
-    }
-
-    fun selectInput(id: Int) {
-        _state.update { it.copy(selectedInputId = id, error = null) }
-    }
-
-    fun selectOutput(id: Int) {
-        _state.update { it.copy(selectedOutputId = id, error = null) }
-    }
-
-    fun startLive() {
-        val current = _state.value
-        val input = current.inputs.firstOrNull { it.id == current.selectedInputId }
-        val output = current.outputs.firstOrNull { it.id == current.selectedOutputId }
-        if (input == null || output == null) {
-            _state.update { it.copy(error = "Select an available input and output device first.") }
-            return
-        }
-        if (!input.isUsb || !output.isUsb) {
-            _state.update { it.copy(error = "Live passthrough requires a USB input and USB output route.") }
-            return
-        }
-        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            _state.update { it.copy(error = "Allow microphone access before starting live USB audio.") }
-            return
-        }
-        startRoute(input.id, output.id, testMode = false)
-    }
-
-    fun startTestMode() {
-        val outputId = _state.value.selectedOutputId
-        if (outputId == null) {
-            _state.update { it.copy(error = "Select an output device for sampler test mode.") }
-            return
-        }
-        startRoute(inputDeviceId = -1, outputDeviceId = outputId, testMode = true)
-    }
-
-    fun permissionDenied() {
-        _state.update { it.copy(error = "Microphone permission was denied. Live USB input is unavailable until permission is granted.") }
-    }
-
-    private fun startRoute(inputDeviceId: Int, outputDeviceId: Int, testMode: Boolean) {
-        val token = generation.incrementAndGet()
-        routeErrorQueued.set(false)
-        _state.update { it.copy(engineState = EngineState.STARTING, error = null, diagnostics = null, testMode = testMode) }
-        val focus = audioManager.requestAudioFocus(focusRequest)
-        if (focus != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            _state.update { it.copy(engineState = EngineState.ERROR, error = "Android did not grant audio focus.") }
-            return
-        }
-        commandExecutor.execute {
-            if (token != generation.get()) return@execute
-            NativeAudio.nativeSetOutputGain(nativeHandle, _state.value.outputGain)
-            NativeAudio.nativeSetFx(
-                nativeHandle,
-                _state.value.effect,
-                _state.value.wet,
-                _state.value.cutoffHz,
-                delayMs(_state.value),
-                _state.value.bypassed,
-            )
-            val result = NativeAudio.nativeStart(nativeHandle, inputDeviceId, outputDeviceId)
-            if (token != generation.get()) {
-                NativeAudio.nativeStop(nativeHandle)
-            } else if (result != 0) {
-                _state.update {
-                    it.copy(engineState = EngineState.ERROR, error = startError(result), diagnostics = null)
-                }
-                audioManager.abandonAudioFocusRequest(focusRequest)
-            } else {
-                NativeAudio.nativePanicMute(nativeHandle, _state.value.panicMuted)
-                _state.update { it.copy(engineState = EngineState.RUNNING, error = null) }
-            }
-        }
-    }
-
-    fun stop() {
-        generation.incrementAndGet()
-        commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
-        audioManager.abandonAudioFocusRequest(focusRequest)
-        _state.update { it.copy(engineState = EngineState.STOPPED, diagnostics = null) }
-    }
-
-    private fun stopWithMessage(message: String) {
-        generation.incrementAndGet()
-        commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
-        audioManager.abandonAudioFocusRequest(focusRequest)
-        _state.update { it.copy(engineState = EngineState.ERROR, diagnostics = null, error = message) }
-    }
-
-    fun setEffect(effect: Int) = updateFx { it.copy(effect = effect.coerceIn(0, 2)) }
-    fun setWet(value: Float) = updateFx { it.copy(wet = value.coerceIn(0f, 1f)) }
-    fun setCutoff(value: Float) = updateFx { it.copy(cutoffHz = value.coerceIn(60f, 12_000f)) }
-    fun setDelayBeats(value: Float) = updateFx { it.copy(delayBeats = value.coerceIn(0.125f, 0.5f)) }
-
-    fun setBpm(value: Int) {
-        val bpm = value.coerceIn(40, 240)
-        _state.update { it.copy(bpm = bpm) }
-        syncFx(_state.value)
-    }
-
-    fun toggleBypass() {
-        _state.update { it.copy(bypassed = !it.bypassed) }
-        syncFx(_state.value)
-    }
-
-    fun togglePanicMute() {
-        val next = !_state.value.panicMuted
-        _state.update { it.copy(panicMuted = next) }
-        NativeAudio.nativePanicMute(nativeHandle, next)
-    }
-
-    fun setSampleGain(value: Float) {
-        val safe = value.coerceIn(0f, 1f)
-        _state.update { it.copy(sampleGain = safe) }
-        NativeAudio.nativeSetSampleGain(nativeHandle, safe)
-    }
-
-    fun setOutputGain(value: Float) {
-        val safe = value.coerceIn(0f, 1f)
-        _state.update { it.copy(outputGain = safe) }
-        NativeAudio.nativeSetOutputGain(nativeHandle, safe)
-    }
-
-    fun selectPad(index: Int) {
-        if (index in 0..15) _state.update { it.copy(selectedPad = index) }
-    }
-
-    fun triggerPad(index: Int) {
-        if (_state.value.engineState == EngineState.RUNNING && index in 0..15) {
-            NativeAudio.nativeTrigger(nativeHandle, index)
-        }
-    }
-
-    fun stopAllSamples() {
-        NativeAudio.nativeStopSamples(nativeHandle)
-    }
-
-    fun importSample(index: Int, uri: Uri) {
-        if (index !in 0..15) return
-        _state.update { current ->
-            current.copy(pads = current.pads.map { if (it.index == index) it.copy(loading = true) else it })
-        }
-        scope.launch {
-            try {
-                try {
-                    appContext.contentResolver.takePersistableUriPermission(
-                        uri,
-                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                } catch (_: SecurityException) {
-                    // Some providers grant a transient URI; its sample remains loaded for this process.
-                }
-                val decoded = withContext(Dispatchers.IO) { decoder.decode(uri) }
-                val accepted = NativeAudio.nativeLoadSample(nativeHandle, index, decoded.pcm48kStereo)
-                require(accepted) { "Sample could not be loaded. Use a valid stereo or mono audio file under 10 seconds." }
-                prefs.edit().putString("pad.$index.uri", uri.toString()).putString("pad.$index.name", decoded.name).apply()
-                _state.update { current ->
-                    current.copy(
-                        pads = current.pads.map {
-                            if (it.index == index) it.copy(name = decoded.name.take(28), loaded = true, loading = false) else it
-                        },
-                        error = null,
-                    )
-                }
-            } catch (failure: Exception) {
-                _state.update { current ->
-                    current.copy(
-                        pads = current.pads.map { if (it.index == index) it.copy(loading = false) else it },
-                        error = failure.message ?: "The selected audio could not be decoded.",
-                    )
-                }
-            }
-        }
-    }
-
-    private fun restoreSamples() {
-        scope.launch {
-            for (index in 0..15) {
-                val uriText = prefs.getString("pad.$index.uri", null) ?: continue
-                val uri = Uri.parse(uriText)
-                val name = prefs.getString("pad.$index.name", "Sample") ?: "Sample"
-                _state.update { current ->
-                    current.copy(pads = current.pads.map { if (it.index == index) it.copy(name = name.take(28), loading = true) else it })
-                }
-                try {
-                    val decoded = withContext(Dispatchers.IO) { decoder.decode(uri) }
-                    val loaded = NativeAudio.nativeLoadSample(nativeHandle, index, decoded.pcm48kStereo)
-                    require(loaded) { "Sample bank memory limit reached. Restart the app before replacing more files." }
-                    _state.update { current ->
-                        current.copy(pads = current.pads.map { if (it.index == index) it.copy(name = name.take(28), loaded = true, loading = false) else it })
-                    }
-                } catch (_: Exception) {
-                    _state.update { current ->
-                        current.copy(pads = current.pads.map { if (it.index == index) it.copy(loading = false, loaded = false, name = "MISSING FILE") else it })
-                    }
-                }
-            }
-        }
-    }
-
-    private fun updateFx(transform: (PerformanceState) -> PerformanceState) {
-        _state.update(transform)
-        syncFx(_state.value)
-    }
-
-    private fun syncFx(current: PerformanceState) {
-        NativeAudio.nativeSetFx(
-            nativeHandle,
-            current.effect,
-            current.wet,
-            current.cutoffHz,
-            delayMs(current),
-            current.bypassed,
-        )
-    }
-
-    private fun delayMs(current: PerformanceState): Float =
-        (60_000f / current.bpm.toFloat()) * current.delayBeats
-
-    private fun refreshDevices() {
-        val all = audioManager.getDevices(AudioManager.GET_DEVICES_ALL)
-        val inputs = all.filter { it.isSource && !it.isBluetooth() }.map { it.toOption() }.sortedBy { !it.isUsb }
-        val outputs = all.filter { it.isSink && !it.isBluetooth() }.map { it.toOption() }.sortedBy { !it.isUsb }
-        _state.update { old ->
-            val inputId = old.selectedInputId?.takeIf { id -> inputs.any { it.id == id } }
-                ?: inputs.firstOrNull { it.isUsb }?.id
-            val outputId = old.selectedOutputId?.takeIf { id -> outputs.any { it.id == id } }
-                ?: outputs.firstOrNull { it.isUsb }?.id
-                ?: outputs.firstOrNull()?.id
-            old.copy(inputs = inputs, outputs = outputs, selectedInputId = inputId, selectedOutputId = outputId)
-        }
-        val current = _state.value
-        if (current.engineState == EngineState.RUNNING) {
-            val diagnostics = current.diagnostics
-            if (diagnostics != null &&
-                ((diagnostics.inputDeviceId >= 0 && inputs.none { it.id == diagnostics.inputDeviceId }) ||
-                    outputs.none { it.id == diagnostics.outputDeviceId })) {
-                stopWithMessage("The selected USB route disconnected. Audio stopped; reconnect it and press Start.")
-            }
-        }
-    }
-
-    private fun pollNativeState() {
-        if (nativeHandle == 0L) return
-        val nativeState = NativeAudio.nativeState(nativeHandle)
-        val values = NativeAudio.nativeDiagnostics(nativeHandle)
-        val meters = NativeAudio.nativeMeters(nativeHandle)
-        if (nativeState == 2 && routeErrorQueued.compareAndSet(false, true)) {
-            val errorCode = NativeAudio.nativeLastError(nativeHandle)
-            val message = startError(errorCode)
-            _state.update { it.copy(engineState = EngineState.ERROR, error = message) }
-            commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
-            audioManager.abandonAudioFocusRequest(focusRequest)
-        } else if (nativeState == 1) {
-            val diagnostics = StreamDiagnostics(
-                inputRate = values.getOrElse(1) { 0 },
-                outputRate = values.getOrElse(2) { 0 },
-                inputChannels = values.getOrElse(3) { 0 },
-                outputChannels = values.getOrElse(4) { 0 },
-                inputBurst = values.getOrElse(5) { 0 },
-                outputBurst = values.getOrElse(6) { 0 },
-                inputBuffer = values.getOrElse(7) { 0 },
-                outputBuffer = values.getOrElse(8) { 0 },
-                inputDeviceId = values.getOrElse(9) { -1 },
-                outputDeviceId = values.getOrElse(10) { -1 },
-                audioApi = values.getOrElse(11) { 0 },
-                ringOverflowFrames = values.getOrElse(12) { 0 },
-                ringUnderflowFrames = values.getOrElse(13) { 0 },
-            )
-            _state.update {
-                it.copy(
-                    engineState = EngineState.RUNNING,
-                    diagnostics = diagnostics,
-                    inputPeak = meters.getOrElse(0) { 0f },
-                    inputRms = meters.getOrElse(1) { 0f },
-                    outputPeak = meters.getOrElse(2) { 0f },
-                    outputRms = meters.getOrElse(3) { 0f },
-                )
-            }
-        }
-    }
-
-    private fun startError(code: Int): String = when (code) {
-        1 -> "Could not open the selected audio input. Check permission and USB routing."
-        2 -> "Could not open the selected audio output. Select another route and retry."
-        3 -> "The USB input did not start. Reconnect it and retry."
-        4 -> "The audio output did not start. Check the output route and retry."
-        5 -> "The device did not negotiate 48 kHz stereo float audio. This route is unsupported."
-        6 -> "Android closed the audio stream. Output was muted; reconnect and press Start."
-        else -> "The native audio engine could not start."
-    }
-
-    private fun AudioDeviceInfo.isBluetooth(): Boolean = type in setOf(
-        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-        AudioDeviceInfo.TYPE_BLE_HEADSET,
-        AudioDeviceInfo.TYPE_BLE_SPEAKER,
-        AudioDeviceInfo.TYPE_BLE_BROADCAST,
-    )
-
-    private fun AudioDeviceInfo.toOption(): DeviceOption {
-        val usb = type == AudioDeviceInfo.TYPE_USB_DEVICE || type == AudioDeviceInfo.TYPE_USB_HEADSET
-        val name = productName.toString().takeIf(String::isNotBlank) ?: "Android audio device"
-        return DeviceOption(id, if (usb) "USB Â· $name" else name, usb)
-    }
-
-    fun close() {
-        audioManager.unregisterAudioDeviceCallback(this)
-        audioManager.abandonAudioFocusRequest(focusRequest)
-        pollExecutor.shutdownNow()
-        scope.cancel()
-        generation.incrementAndGet()
-        commandExecutor.execute {
-            NativeAudio.nativeStop(nativeHandle)
-            NativeAudio.nativeDestroy(nativeHandle)
-        }
-        commandExecutor.shutdown()
-    }
-}
+YªçŠx-®éÜj×¢ëiºÚ+Š§j[h‘éÜ¢éíë|N‹Z–‹­¦ëeŠw¬ÕÁ…­…”±½Õ¹•ÑÑ½Ñ¡”¹‘©™à()¥µÁ½ÉĞ…¹‘É½¥¹5…¹¥™•ÍĞ)¥µÁ½ÉĞ…¹‘É½¥¹½¹Ñ•¹Ğ¹½¹Ñ•áĞ)¥µÁ½ÉĞ…¹‘É½¥¹½¹Ñ•¹Ğ¹Á´¹A…­…•5…¹…•È)¥µÁ½ÉĞ…¹‘É½¥¹µ•‘¥„¹Õ‘¥½ÑÑÉ¥‰ÕÑ•Ì)¥µÁ½ÉĞ…¹‘É½¥¹µ•‘¥„¹Õ‘¥½•Ù¥•…±±‰…¬)¥µÁ½ÉĞ…¹‘É½¥¹µ•‘¥„¹Õ‘¥½•Ù¥•%¹™¼)¥µÁ½ÉĞ…¹‘É½¥¹µ•‘¥„¹Õ‘¥½½ÕÍI•ÅÕ•ÍĞ)¥µÁ½ÉĞ…¹‘É½¥¹µ•‘¥„¹Õ‘¥½5…¹…•È)¥µÁ½ÉĞ…¹‘É½¥¹¹•Ğ¹UÉ¤)¥µÁ½ÉĞ…¹‘É½¥¹½Ì¹!…¹‘±•È)¥µÁ½ÉĞ…¹‘É½¥¹½Ì¹1½½Á•È)¥µÁ½ÉĞ…¹‘É½¥‘à¹½É”¹½¹Ñ•¹Ğ¹½¹Ñ•áÑ½µÁ…Ğ)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹½É½ÕÑ¥¹•M½Á”)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹¥ÍÁ…Ñ¡•ÉÌ)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹MÕÁ•ÉÙ¥Í½É)½ˆ)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹…¹•°)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹±…Õ¹ )¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹İ¥Ñ¡½¹Ñ•áĞ)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹™±½Ü¹5ÕÑ…‰±•MÑ…Ñ•±½Ü)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹™±½Ü¹MÑ…Ñ•±½Ü)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹™±½Ü¹…ÍMÑ…Ñ•±½Ü)¥µÁ½ÉĞ­½Ñ±¥¹à¹½É½ÕÑ¥¹•Ì¹™±½Ü¹ÕÁ‘…Ñ”)¥µÁ½ÉĞ©…Ù„¹ÕÑ¥°¹½¹ÕÉÉ•¹Ğ¹á•ÕÑ½ÉÌ)¥µÁ½ÉĞ©…Ù„¹ÕÑ¥°¹½¹ÕÉÉ•¹Ğ¹M¡•‘Õ±•‘á•ÕÑ½ÉM•ÉÙ¥”)¥µÁ½ÉĞ©…Ù„¹ÕÑ¥°¹½¹ÕÉÉ•¹Ğ¹Q¥µ•U¹¥Ğ)¥µÁ½ÉĞ©…Ù„¹ÕÑ¥°¹½¹ÕÉÉ•¹Ğ¹…Ñ½µ¥Œ¹Ñ½µ¥	½½±•…¸)¥µÁ½ÉĞ©…Ù„¹ÕÑ¥°¹½¹ÕÉÉ•¹Ğ¹…Ñ½µ¥Œ¹Ñ½µ¥%¹Ñ••È()¥¹Ñ•É¹…°‘…Ñ„±…ÍÌ•Ù¥•=ÁÑ¥½¸ (€€€Ù…°¥è%¹Ğ°(€€€Ù…°±…‰•°èMÑÉ¥¹œ°(€€€Ù…°¥ÍUÍˆè	½½±•…¸°(¤()¥¹Ñ•É¹…°‘…Ñ„±…ÍÌA…‘%¹™¼ (€€€Ù…°¥¹‘•àè%¹Ğ°(€€€Ù…°¹…µ”èMÑÉ¥¹œ°(€€€Ù…°±½…‘•è	½½±•…¸€ô™…±Í”°(€€€Ù…°±½…‘¥¹œè	½½±•…¸€ô™…±Í”°(¤()¥¹Ñ•É¹…°‘…Ñ„±…ÍÌMÑÉ•…µ¥…¹½ÍÑ¥Ì (€€€Ù…°¥¹ÁÕÑI…Ñ”è%¹Ğ€ô€À°(€€€Ù…°½ÕÑÁÕÑI…Ñ”è%¹Ğ€ô€À°(€€€Ù…°¥¹ÁÕÑ¡…¹¹•±Ìè%¹Ğ€ô€À°(€€€Ù…°½ÕÑÁÕÑ¡…¹¹•±Ìè%¹Ğ€ô€À°(€€€Ù…°¥¹ÁÕÑ	ÕÉÍĞè%¹Ğ€ô€À°(€€€Ù…°½ÕÑÁÕÑ	ÕÉÍĞè%¹Ğ€ô€À°(€€€Ù…°¥¹ÁÕÑ	Õ™™•Èè%¹Ğ€ô€À°(€€€Ù…°½ÕÑÁÕÑ	Õ™™•Èè%¹Ğ€ô€À°(€€€Ù…°¥¹ÁÕÑ•Ù¥•%è%¹Ğ€ô€´Ä°(€€€Ù…°½ÕÑÁÕÑ•Ù¥•%è%¹Ğ€ô€´Ä°(€€€Ù…°…Õ‘¥½Á¤è%¹Ğ€ô€À°(€€€Ù…°É¥¹=Ù•É™±½İÉ…µ•Ìè%¹Ğ€ô€À°(€€€Ù…°É¥¹U¹‘•É™±½İÉ…µ•Ìè%¹Ğ€ô€À°(¤()¥¹Ñ•É¹…°•¹Õ´±…ÍÌ¹¥¹•MÑ…Ñ”ìMQ=AA°MQIQ%9°IU99%9°II=Hô()¥¹Ñ•É¹…°‘…Ñ„±…ÍÌA•É™½Éµ…¹•MÑ…Ñ” (€€€Ù…°¥¹ÁÕÑÌè1¥ÍĞñ•Ù¥•=ÁÑ¥½¸ø€ô•µÁÑå1¥ÍĞ ¤°(€€€Ù…°½ÕÑÁÕÑÌè1¥ÍĞñ•Ù¥•=ÁÑ¥½¸ø€ô•µÁÑå1¥ÍĞ ¤°(€€€Ù…°Í•±•Ñ•‘%¹ÁÕÑ%è%¹Ğü€ô¹Õ±°°(€€€Ù…°Í•±•Ñ•‘=ÕÑÁÕÑ%è%¹Ğü€ô¹Õ±°°(€€€Ù…°•¹¥¹•MÑ…Ñ”è¹¥¹•MÑ…Ñ”€ô¹¥¹•MÑ…Ñ”¹MQ=AA°(€€€Ù…°Ñ•ÍÑ5½‘”è	½½±•…¸€ô™…±Í”°(€€€Ù…°•ÉÉ½ÈèMÑÉ¥¹œü€ô¹Õ±°°(€€€Ù…°‘¥…¹½ÍÑ¥ÌèMÑÉ•…µ¥…¹½ÍÑ¥Ìü€ô¹Õ±°°(€€€Ù…°¥¹ÁÕÑA•…¬è±½…Ğ€ô€Á˜°(€€€Ù…°¥¹ÁÕÑIµÌè±½…Ğ€ô€Á˜°(€€€Ù…°½ÕÑÁÕÑA•…¬è±½…Ğ€ô€Á˜°(€€€Ù…°½ÕÑÁÕÑIµÌè±½…Ğ€ô€Á˜°(€€€Ù…°Á…‘Ìè1¥ÍĞñA…‘%¹™¼ø€ô€ ÀÕ¹Ñ¥°€ÄØ¤¹µ…ÀìA…‘%¹™¼¡¥Ğ°€‰A€”ÀÉˆ¹™½Éµ…Ğ¡¥Ğ€¬€Ä¤¤ô°(€€€Ù…°Í•±•Ñ•‘A…è%¹Ğ€ô€À°(€€€Ù…°Í…µÁ±•…¥¸è±½…Ğ€ô€À¸İ˜°(€€€Ù…°½ÕÑÁÕÑ…¥¸è±½…Ğ€ô€À¸ÈÕ˜°(€€€Ù…°•™™•Ğè%¹Ğ€ô€È°(€€€Ù…°İ•Ğè±½…Ğ€ô€À¸ÌÕ˜°(€€€Ù…°ÕÑ½™™!èè±½…Ğ€ô€Å|ÈÀÁ˜°(€€€Ù…°‘•±…å	•…ÑÌè±½…Ğ€ô€À¸ÈÕ˜°(€€€Ù…°‰Á´è%¹Ğ€ô€ÄÈÀ°(€€€Ù…°‰åÁ…ÍÍ•è	½½±•…¸€ôÑÉÕ”°(€€€Ù…°Á…¹¥5ÕÑ•è	½½±•…¸€ô™…±Í”°(¤()¥¹Ñ•É¹…°±…ÍÌÕ‘¥½½¹ÑÉ½±±•È¡½¹Ñ•áĞè½¹Ñ•áĞ¤€èÕ‘¥½•Ù¥•…±±‰…¬ ¤°Õ‘¥½5…¹…•È¹=¹Õ‘¥½½ÕÍ¡…¹•1¥ÍÑ•¹•Èì(€€€ÁÉ¥Ù…Ñ”Ù…°…ÁÁ½¹Ñ•áĞ€ô½¹Ñ•áĞ¹…ÁÁ±¥…Ñ¥½¹½¹Ñ•áĞ(€€€ÁÉ¥Ù…Ñ”Ù…°…Õ‘¥½5…¹…•È€ô…ÁÁ½¹Ñ•áĞ¹•ÑMåÍÑ•µM•ÉÙ¥”¡Õ‘¥½5…¹…•Èèé±…ÍÌ¹©…Ù„¤(€€€ÁÉ¥Ù…Ñ”Ù…°ÁÉ•™Ì€ô…ÁÁ½¹Ñ•áĞ¹•ÑM¡…É•‘AÉ•™•É•¹•Ì ‰Í…µÁ±”µ‰…¹¬µØÄˆ°½¹Ñ•áĞ¹5=}AI%YQ¤(€€€ÁÉ¥Ù…Ñ”Ù…°‘•½‘•È€ôM…µÁ±••½‘•È¡…ÁÁ½¹Ñ•áĞ¤(€€€ÁÉ¥Ù…Ñ”Ù…°Í½Á”€ô½É½ÕÑ¥¹•M½Á”¡MÕÁ•ÉÙ¥Í½É)½ˆ ¤€¬¥ÍÁ…Ñ¡•ÉÌ¹5…¥¸¹¥µµ•‘¥…Ñ”¤(€€€ÁÉ¥Ù…Ñ”Ù…°¹…Ñ¥Ù•!…¹‘±”€ô9…Ñ¥Ù•Õ‘¥¼¹¹…Ñ¥Ù•É•…Ñ” ¤(€€€ÁÉ¥Ù…Ñ”Ù…°½µµ…¹‘á•ÕÑ½È€ôá•ÕÑ½ÉÌ¹¹•İM¥¹±•Q¡É•…‘á•ÕÑ½È ¤(€€€ÁÉ¥Ù…Ñ”Ù…°Á½±±á•ÕÑ½ÈèM¡•‘Õ±•‘á•ÕÑ½ÉM•ÉÙ¥”€ôá•ÕÑ½ÉÌ¹¹•İM¥¹±•Q¡É•…‘M¡•‘Õ±•‘á•ÕÑ½È ¤(€€€ÁÉ¥Ù…Ñ”Ù…°•¹•É…Ñ¥½¸€ôÑ½µ¥%¹Ñ••È À¤(€€€ÁÉ¥Ù…Ñ”Ù…°É½ÕÑ•ÉÉ½ÉEÕ•Õ•€ôÑ½µ¥	½½±•…¸¡™…±Í”¤(€€€ÁÉ¥Ù…Ñ”Ù…°}ÍÑ…Ñ”€ô5ÕÑ…‰±•MÑ…Ñ•±½Ü¡A•É™½Éµ…¹•MÑ…Ñ” ¤¤(€€€Ù…°ÍÑ…Ñ”èMÑ…Ñ•±½ÜñA•É™½Éµ…¹•MÑ…Ñ”ø€ô}ÍÑ…Ñ”¹…ÍMÑ…Ñ•±½Ü ¤((€€€ÁÉ¥Ù…Ñ”Ù…°™½ÕÍI•ÅÕ•ÍĞ€ôÕ‘¥½½ÕÍI•ÅÕ•ÍĞ¹	Õ¥±‘•È¡Õ‘¥½5…¹…•È¹U%==UM}%8¤(€€€€€€€€¹Í•ÑÕ‘¥½ÑÑÉ¥‰ÕÑ•Ì (€€€€€€€€€€€Õ‘¥½ÑÑÉ¥‰ÕÑ•Ì¹	Õ¥±‘•È ¤(€€€€€€€€€€€€€€€€¹Í•ÑUÍ…”¡Õ‘¥½ÑÑÉ¥‰ÕÑ•Ì¹UM}5%¤(€€€€€€€€€€€€€€€€¹Í•Ñ½¹Ñ•¹ÑQåÁ”¡Õ‘¥½ÑÑÉ¥‰ÕÑ•Ì¹=9Q9Q}QeA}5UM%¤(€€€€€€€€€€€€€€€€¹‰Õ¥± ¤°(€€€€€€€€¤(€€€€€€€€¹Í•Ñ=¹Õ‘¥½½ÕÍ¡…¹•1¥ÍÑ•¹•È¡Ñ¡¥Ì¤(€€€€€€€€¹‰Õ¥± ¤((€€€¥¹¥Ğì(€€€€€€€…Õ‘¥½5…¹…•È¹É•¥ÍÑ•ÉÕ‘¥½•Ù¥•…±±‰…¬¡Ñ¡¥Ì°!…¹‘±•È¡1½½Á•È¹•Ñ5…¥¹1½½Á•È ¤¤¤(€€€€€€€É•™É•Í¡•Ù¥•Ì ¤(€€€€€€€Á½±±á•ÕÑ½È¹Í¡•‘Õ±•Ñ¥á•‘I…Ñ” èéÁ½±±9…Ñ¥Ù•MÑ…Ñ”°€À°€ÄÀÀ°Q¥µ•U¹¥Ğ¹5%11%M=9L¤(€€€€€€€É•ÍÑ½É•M…µÁ±•Ì ¤(€€€ô((€€€½Ù•ÉÉ¥‘”™Õ¸½¹Õ‘¥½•Ù¥•Í‘‘•¡…‘‘•‘•Ù¥•ÌèÉÉ…äñ½ÕĞÕ‘¥½•Ù¥•%¹™¼ø¤€ôÉ•™É•Í¡•Ù¥•Ì ¤(€€€½Ù•ÉÉ¥‘”™Õ¸½¹Õ‘¥½•Ù¥•ÍI•µ½Ù•¡É•µ½Ù•‘•Ù¥•ÌèÉÉ…äñ½ÕĞÕ‘¥½•Ù¥•%¹™¼ø¤€ôÉ•™É•Í¡•Ù¥•Ì ¤((€€€½Ù•ÉÉ¥‘”™Õ¸½¹Õ‘¥½½ÕÍ¡…¹”¡™½ÕÍ¡…¹”è%¹Ğ¤ì(€€€€€€€¥˜€¡™½ÕÍ¡…¹”€„ôÕ‘¥½5…¹…•È¹U%==UM}%8€˜˜}ÍÑ…Ñ”¹Ù…±Õ”¹•¹¥¹•MÑ…Ñ”€ôô¹¥¹•MÑ…Ñ”¹IU99%9¤ì(€€€€€€€€€€€ÍÑ½Á]¥Ñ¡5•ÍÍ…” ‰Õ‘¥¼™½ÕÌİ…Ì±½ÍĞ¸Õ‘¥¼ÍÑ½ÁÁ•ìÁÉ•ÍÌMÑ…ÉĞÑ¼É•ÍÕµ”¸ˆ¤(€€€€€€€ô(€€€ô((€€€™Õ¸Í•±•Ñ%¹ÁÕĞ¡¥è%¹Ğ¤ì(€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡Í•±•Ñ•‘%¹ÁÕÑ%€ô¥°•ÉÉ½È€ô¹Õ±°¤ô(€€€ô((€€€™Õ¸Í•±•Ñ=ÕÑÁÕĞ¡¥è%¹Ğ¤ì(€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡Í•±•Ñ•‘=ÕÑÁÕÑ%€ô¥°•ÉÉ½È€ô¹Õ±°¤ô(€€€ô((€€€™Õ¸ÍÑ…ÉÑ1¥Ù” ¤ì(€€€€€€€Ù…°ÕÉÉ•¹Ğ€ô}ÍÑ…Ñ”¹Ù…±Õ”(€€€€€€€Ù…°¥¹ÁÕĞ€ôÕÉÉ•¹Ğ¹¥¹ÁÕÑÌ¹™¥ÉÍÑ=É9Õ±°ì¥Ğ¹¥€ôôÕÉÉ•¹Ğ¹Í•±•Ñ•‘%¹ÁÕÑ%ô(€€€€€€€Ù…°½ÕÑÁÕĞ€ôÕÉÉ•¹Ğ¹½ÕÑÁÕÑÌ¹™¥ÉÍÑ=É9Õ±°ì¥Ğ¹¥€ôôÕÉÉ•¹Ğ¹Í•±•Ñ•‘=ÕÑÁÕÑ%ô(€€€€€€€¥˜€¡¥¹ÁÕĞ€ôô¹Õ±°ñğ½ÕÑÁÕĞ€ôô¹Õ±°¤ì(€€€€€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡•ÉÉ½È€ô€‰M•±•Ğ…¸…Ù…¥±…‰±”¥¹ÁÕĞ…¹½ÕÑÁÕĞ‘•Ù¥”™¥ÉÍĞ¸ˆ¤ô(€€€€€€€€€€€É•ÑÕÉ¸(€€€€€€€ô(€€€€€€€¥˜€ …¥¹ÁÕĞ¹¥ÍUÍˆñğ€…½ÕÑÁÕĞ¹¥ÍUÍˆ¤ì(€€€€€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡•ÉÉ½È€ô€‰1¥Ù”Á…ÍÍÑ¡É½Õ É•ÅÕ¥É•Ì„UM¥¹ÁÕĞ…¹UM½ÕÑÁÕĞÉ½ÕÑ”¸ˆ¤ô(€€€€€€€€€€€É•ÑÕÉ¸(€€€€€€€ô(€€€€€€€¥˜€¡½¹Ñ•áÑ½µÁ…Ğ¹¡•­M•±™A•Éµ¥ÍÍ¥½¸¡…ÁÁ½¹Ñ•áĞ°5…¹¥™•ÍĞ¹Á•Éµ¥ÍÍ¥½¸¹I=I}U%<¤€„ôA…­…•5…¹…•È¹AI5%MM%=9}I9Q¤ì(€€€€€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡•ÉÉ½È€ô€‰±±½Üµ¥É½Á¡½¹”…•ÍÌ‰•™½É”ÍÑ…ÉÑ¥¹œ±¥Ù”UM…Õ‘¥¼¸ˆ¤ô(€€€€€€€€€€€É•ÑÕÉ¸(€€€€€€€ô(€€€€€€€ÍÑ…ÉÑI½ÕÑ”¡¥¹ÁÕĞ¹¥°½ÕÑÁÕĞ¹¥°Ñ•ÍÑ5½‘”€ô™…±Í”¤(€€€ô((€€€™Õ¸ÍÑ…ÉÑQ•ÍÑ5½‘” ¤ì(€€€€€€€Ù…°½ÕÑÁÕÑ%€ô}ÍÑ…Ñ”¹Ù…±Õ”¹Í•±•Ñ•‘=ÕÑÁÕÑ%(€€€€€€€¥˜€¡½ÕÑÁÕÑ%€ôô¹Õ±°¤ì(€€€€€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡•ÉÉ½È€ô€‰M•±•Ğ…¸½ÕÑÁÕĞ‘•Ù¥”™½ÈÍ…µÁ±•ÈÑ•ÍĞµ½‘”¸ˆ¤ô(€€€€€€€€€€€É•ÑÕÉ¸(€€€€€€€ô(€€€€€€€ÍÑ…ÉÑI½ÕÑ”¡¥¹ÁÕÑ•Ù¥•%€ô€´Ä°½ÕÑÁÕÑ•Ù¥•%€ô½ÕÑÁÕÑ%°Ñ•ÍÑ5½‘”€ôÑÉÕ”¤(€€€ô((€€€™Õ¸Á•Éµ¥ÍÍ¥½¹•¹¥• ¤ì(€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡•ÉÉ½È€ô€‰5¥É½Á¡½¹”Á•Éµ¥ÍÍ¥½¸İ…Ì‘•¹¥•¸1¥Ù”UM¥¹ÁÕĞ¥ÌÕ¹…Ù…¥±…‰±”Õ¹Ñ¥°Á•Éµ¥ÍÍ¥½¸¥ÌÉ…¹Ñ•¸ˆ¤ô(€€€ô((€€€ÁÉ¥Ù…Ñ”™Õ¸ÍÑ…ÉÑI½ÕÑ”¡¥¹ÁÕÑ•Ù¥•%è%¹Ğ°½ÕÑÁÕÑ•Ù¥•%è%¹Ğ°Ñ•ÍÑ5½‘”è	½½±•…¸¤ì(€€€€€€€Ù…°Ñ½­•¸€ô•¹•É…Ñ¥½¸¹¥¹É•µ•¹Ñ¹‘•Ğ ¤(€€€€€€€É½ÕÑ•ÉÉ½ÉEÕ•Õ•¹Í•Ğ¡™…±Í”¤(€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡•¹¥¹•MÑ…Ñ”€ô¹¥¹•MÑ…Ñ”¹MQIQ%9°•ÉÉ½È€ô¹Õ±°°‘¥…¹½ÍÑ¥Ì€ô¹Õ±°°Ñ•ÍÑ5½‘”€ôÑ•ÍÑ5½‘”¤ô(€€€€€€€Ù…°™½ÕÌ€ô…Õ‘¥½5…¹…•È¹É•ÅÕ•ÍÑÕ‘¥½½ÕÌ¡™½ÕÍI•ÅÕ•ÍĞ¤(€€€€€€€¥˜€¡™½ÕÌ€„ôÕ‘¥½5…¹…•È¹U%==UM}IEUMQ}I9Q¤ì(€€€€€€€€€€€}ÍÑ…Ñ”¹ÕÁ‘…Ñ”ì¥Ğ¹½Áä¡•¹¥¹•MÑ…Ñ”€ô¹¥¹•MÑ…Ñ”¹II=H°•ÉÉ½È€ô€‰¹‘É½¥‘¥¹½ĞÉ…¹Ğ…Õ‘¥¼™½ÕÌ¸ˆ¤ô(€€€€€€€€€€€É•ÑÕÉ¸(€€€€€€€ô(€€€€€€€½µµ…¹‘á•ÕÑ½È¹•á•ÕÑ”ì(€€€€€€€€€€€¥˜€¡Ñ½­•¸€„ô•¹•É…Ñ¥½¸¹•Ğ ¤¤É•ÑÕÉ¹•á•ÕÑ”(€€€€€€€€€€€9…Ñ¥Ù•Õ‘¥¼¹¹…Ñ¥Ù•M•Ñ=ÕÑÁÕÑ…¥¸¡¹…Ñ¥Ù•!…¹‘±”°}ÍÑ…Ñ”¹Ù…±Õ”¹½ÕÑÁÕÑ…¥¸¤(€€€€€€€€€€€9…Ñ¥Ù•Õ‘¥¼¹¹…Ñ¥Ù•M•Ñà (€€€€€€€€€€€€€€€¹…Ñ¥Ù•!…¹‘±”°(€€€€€€€€€€€€€€€}ÍÑ…Ñ”¹Ù…±Õ”¹•™™•Ğ°(€€€€€€€€€€€€€€€}ÍÑ…Ñ”¹Ù…±Õ”¹İ•Ğ°(€€€€€€€€€€€€€€€}ÍÑ…Ñ”¹Ù…±Õ”¹ÕÑ½™™!è°(€€€€€€€€€€€€€€€‘•±…å5Ì¡}ÍÑ…Ñ”¹Ù…±Õ”¤°(€€€€€€€€€€€€€€€}ÍÑ…Ñ”¹Ù…±Õ”¹‰åÁ…ÍÍ•°(€€€€€€€€€€€€¤(€€€€€€€€€€€Ù…°É•ÍÕ±Ğ€ô9…Ñ¥Ù•Õ‘¥¼¹¹…Ñ¥Ù•MÑ…ÉĞ¡¹…Ñ¥Ù•!…¹‘±—^5òÚ$z{-®éÜj×W'&÷"ÒçVÆÂÀ¢¢Ğ¢Ò6F6‚†f–ÇW&S¢W†6WF–öâ’°¢÷7FFRçWFFR²7W'&VçBÓà¢7W'&VçBæ6÷’€¢G2Ò7W'&VçBçG2æÖ²–b†—Bæ–æFW‚ÓÒ–æFW‚’—Bæ6÷’†ÆöF–ærÒfÇ6R’VÇ6R—BÒÀ¢W'&÷"Òf–ÇW&RæÖW76vRó¢%F†R6VÆV7FVBVF–ò6÷VÆBæ÷B&RFV6öFVBâ"À¢¢Ğ¢Ğ¢Ğ¢Ğ ¢&—fFRgVâ&W7F÷&U6×ÆW2‚’°¢66÷RæÆVæ6‚°¢f÷"†–æFW‚–ââãR’°¢fÂW&•FW‡BÒ&Vg2ævWE7G&–ær‚'BâF–æFW‚çW&’"ÂçVÆÂ’ó¢6öçF–çVP¢fÂW&’ÒW&’ç'6R‡W&•FW‡B¢fÂæÖRÒ&Vg2ævWE7G&–ær‚'BâF–æFW‚ææÖR"Â%6×ÆR"’ó¢%6×ÆR ¢÷7FFRçWFFR²7W'&VçBÓà¢7W'&VçBæ6÷’‡G2Ò7W'&VçBçG2æÖ²–b†—Bæ–æFW‚ÓÒ–æFW‚’—Bæ6÷’†æÖRÒæÖRçF¶Rƒ#‚’ÂÆöF–ærÒG'VR’VÇ6R—BÒ¢Ğ¢G'’°¢fÂFV6öFVBÒv—F„6öçFW‡B„F—7F6†W'2ä”ò’²FV6öFW"æFV6öFR‡W&’’Ğ¢fÂÆöFVBÒæF—fTVF–òææF—fTÆöE6×ÆR†æF—fT†æFÆRÂ–æFW‚ÂFV6öFVBç6ÓC†µ7FW&Vò¢&WV—&R†ÆöFVB’²%6×ÆR&æ²ÖVÖ÷'’Æ–Ö—B&V6†VBâ&W7F'BF†R&Vf÷&R&WÆ6–ærÖ÷&Rf–ÆW2â"Ğ¢÷7FFRçWFFR²7W'&VçBÓà¢7W'&VçBæ6÷’‡G2Ò7W'&VçBçG2æÖ²–b†—Bæ–æFW‚ÓÒ–æFW‚’—Bæ6÷’†æÖRÒæÖRçF¶Rƒ#‚’ÂÆöFVBÒG'VRÂÆöF–ærÒfÇ6R’VÇ6R—BÒ¢Ğ¢Ò6F6‚…ó¢W†6WF–öâ’°¢÷7FFRçWFFR²7W'&VçBÓà¢7W'&VçBæ6÷’‡G2Ò7W'&VçBçG2æÖ²–b†—Bæ–æFW‚ÓÒ–æFW‚’—Bæ6÷’†ÆöF–ærÒfÇ6RÂÆöFVBÒfÇ6RÂæÖRÒ$Ô•54”ärd”ÄR"’VÇ6R—BÒ¢Ğ¢Ğ¢Ğ¢Ğ¢Ğ ¢&—fFRgVâWFFTg‚‡G&ç6f÷&Ó¢…W&f÷&Öæ6U7FFR’ÓâW&f÷&Öæ6U7FFR’°¢÷7FFRçWFFR‡G&ç6f÷&Ò¢7–æ4g‚…÷7FFRçfÇVR¢Ğ ¢&—fFRgVâ7–æ4g‚†7W'&VçC¢W&f÷&Öæ6U7FFR’°¢æF—fTVF–òææF—fU6WDg‚€¢æF—fT†æFÆRÀ¢7W'&VçBæVffV7BÀ¢7W'&VçBçvWBÀ¢7W'&VçBæ7WFöfd‡¢À¢FVÆ”×2†7W'&VçB’À¢7W'&VçBæ'—76VBÀ¢¢Ğ ¢&—fFRgVâFVÆ”×2†7W'&VçC¢W&f÷&Öæ6U7FFR“¢fÆöBĞ¢ƒcóbò7W'&VçBæ'ÒçFôfÆöB‚’’¢7W'&VçBæFVÆ”&VG0 ¢&—fFRgVâ&Vg&W6„FWf–6W2‚’°¢fÂ–çWG2ÒVF–ôÖævW"ævWDFWf–6W2„VF–ôÖævW"ätUEôDUd”4U5ô”åUE2¢æf–ÇFW"²—Bæ—56÷W&6Rbb—Bæ—4&ÇVWFö÷F‚‚’ÒæÖ²—BçFô÷F–öâ‚’Òç6÷'FVD'’²—Bæ—5W6"Ğ¢fÂ÷WGWG2ÒVF–ôÖævW"ævWDFWf–6W2„VF–ôÖævW"ätUEôDUd”4U5ôõUEUE2¢æf–ÇFW"²—Bæ—56–æ²bb—Bæ—4&ÇVWFö÷F‚‚’ÒæÖ²—BçFô÷F–öâ‚’Òç6÷'FVD'’²—Bæ—5W6"Ğ¢÷7FFRçWFFR²öÆBÓà¢fÂ–çWD–BÒöÆBç6VÆV7FVD–çWD–CòçF¶T–b²–BÓâ–çWG2æç’²—Bæ–BÓÒ–BÒĞ¢ó¢–çWG2æf—'7D÷$çVÆÂ²—Bæ—5W6"Óòæ–@¢fÂ÷WGWD–BÒöÆBç6VÆV7FVD÷WGWD–CòçF¶T–b²–BÓâ÷WGWG2æç’²—Bæ–BÓÒ–BÒĞ¢ó¢÷WGWG2æf—'7D÷$çVÆÂ²—Bæ—5W6"Óòæ–@¢ó¢÷WGWG2æf—'7D÷$çVÆÂ‚“òæ–@¢öÆBæ6÷’†–çWG2Ò–çWG2Â÷WGWG2Ò÷WGWG2Â6VÆV7FVD–çWD–BÒ–çWD–BÂ6VÆV7FVD÷WGWD–BÒ÷WGWD–B¢Ğ¢fÂ7W'&VçBÒ÷7FFRçfÇVP¢–b†7W'&VçBæVæv–æU7FFRÓÒVæv–æU7FFRå%Tää”är’°¢fÂF–væ÷7F–72Ò7W'&VçBæF–væ÷7F–70¢–b†F–væ÷7F–72ÒçVÆÂb`¢‚†F–væ÷7F–72æ–çWDFWf–6T–BãÒbb–çWG2ææöæR²—Bæ–BÓÒF–væ÷7F–72æ–çWDFWf–6T–BÒ’ÇÀ¢÷WGWG2ææöæR²—Bæ–BÓÒF–væ÷7F–72æ÷WGWDFWf–6T–BÒ’’°¢7F÷v—F„ÖW76vR‚%F†R6VÆV7FVBU4"&÷WFRF—66öææV7FVBâVF–ò7F÷VC²&V6öææV7B—BæB&W727F'Bâ"¢Ğ¢Ğ¢Ğ ¢&—fFRgVâöÆÄæF—fU7FFR‚’°¢–b†æF—fT†æFÆRÓÒÂ’&WGW&à¢fÂæF—fU7FFRÒæF—fTVF–òææF—fU7FFR†æF—fT†æFÆR¢fÂfÇVW2ÒæF—fTVF–òææF—fTF–væ÷7F–72†æF—fT†æFÆR¢fÂÖWFW'2ÒæF—fTVF–òææF—fTÖWFW'2†æF—fT†æFÆR¢–b†æF—fU7FFRÓÒ"bb&÷WFTW'&÷%VWVVBæ6ö×&TæE6WB†fÇ6RÂG'VR’’°¢fÂW'&÷$6öFRÒæF—fTVF–òææF—fTÆ7DW'&÷"†æF—fT†æFÆR¢fÂÖW76vRÒ7F'DW'&÷"†W'&÷$6öFR¢÷7FFRçWFFR²—Bæ6÷’†Væv–æU7FFRÒVæv–æU7FFRäU%$õ"ÂW'&÷"ÒÖW76vR’Ğ¢6öÖÖæDW†V7WF÷"æW†V7WFR²æF—fTVF–òææF—fU7F÷†æF—fT†æFÆR’Ğ¢VF–ôÖævW"æ&æFöäVF–ôfö7W5&WVW7B†fö7W5&WVW7B¢ÒVÇ6R–b†æF—fU7FFRÓÒ’°¢fÂF–væ÷7F–72Ò7G&VÔF–væ÷7F–72€¢–çWE&FRÒfÇVW2ævWD÷$VÇ6Rƒ’²ÒÀ¢÷WGWE&FRÒfÇVW2ævWD÷$VÇ6Rƒ"’²ÒÀ¢–çWD6†ææVÇ2ÒfÇVW2ævWD÷$VÇ6Rƒ2’²ÒÀ¢÷WGWD6†ææVÇ2ÒfÇVW2ævWD÷$VÇ6RƒB’²ÒÀ¢–çWD'W'7BÒfÇVW2ævWD÷$VÇ6RƒR’²ÒÀ¢÷WGWD'W'7BÒfÇVW2ævWD÷$VÇ6Rƒb’²ÒÀ¢–çWD'VffW"ÒfÇVW2ævWD÷$VÇ6Rƒr’²ÒÀ¢÷WGWD'VffW"ÒfÇVW2ævWD÷$VÇ6Rƒ‚’²ÒÀ¢–çWDFWf–6T–BÒfÇVW2ævWD÷$VÇ6Rƒ’’²ÓÒÀ¢÷WGWDFWf–6T–BÒfÇVW2ævWD÷$VÇ6Rƒ’²ÓÒÀ¢VF–ô’ÒfÇVW2ævWD÷$VÇ6Rƒ’²ÒÀ¢&–æt÷fW&fÆ÷tg&ÖW2ÒfÇVW2ævWD÷$VÇ6Rƒ"’²ÒÀ¢&–æuVæFW&fÆ÷tg&ÖW2ÒfÇVW2ævWD÷$VÇ6Rƒ2’²ÒÀ¢¢÷7FFRçWFFR°¢—Bæ6÷’€¢Væv–æU7FFRÒVæv–æU7FFRå%Tää”ärÀ¢F–væ÷7F–72ÒF–væ÷7F–72À¢–çWEV²ÒÖWFW'2ævWD÷$VÇ6Rƒ’²bÒÀ¢–çWE&×2ÒÖWFW'2ævWD÷$VÇ6Rƒ’²bÒÀ¢÷WGWEV²ÒÖWFW'2ævWD÷$VÇ6Rƒ"’²bÒÀ¢÷WGWE&×2ÒÖWFW'2ævWD÷$VÇ6Rƒ2’²bÒÀ¢¢Ğ¢Ğ¢Ğ ¢&—fFRgVâ7F'DW'&÷"†6öFS¢–çB“¢7G&–ærÒv†Vâ†6öFR’°¢Óâ$6÷VÆBæ÷B÷VâF†R6VÆV7FVBVF–ò–çWBâ6†V6²W&Ö—76–öâæBU4"&÷WF–ærâ ¢"Óâ$6÷VÆBæ÷B÷VâF†R6VÆV7FVBVF–ò÷WGWBâ6VÆV7Bæ÷F†W"&÷WFRæB&WG'’â ¢2Óâ%F†RU4"–çWBF–Bæ÷B7F'Bâ&V6öææV7B—BæB&WG'’â ¢BÓâ%F†RVF–ò÷WGWBF–Bæ÷B7F'Bâ6†V6²F†R÷WGWB&÷WFRæB&WG'’â ¢RÓâ%F†RFWf–6RF–Bæ÷BæVv÷F–FRC‚´‡¢7FW&VòfÆöBVF–òâF†—2&÷WFR—2Vç7W÷'FVBâ ¢bÓâ$æG&ö–B6Æ÷6VBF†RVF–ò7G&VÒâ÷WGWBv2×WFVC²&V6öææV7BæB&W727F'Bâ ¢VÇ6RÓâ%F†RæF—fRVF–òVæv–æR6÷VÆBæ÷B7F'Bâ ¢Ğ ¢&—fFRgVâVF–ôFWf–6T–æfòæ—4&ÇVWFö÷F‚‚“¢&ööÆVâÒG—R–â6WDöb€¢VF–ôFWf–6T–æfòåE•Uô$ÅTUDôõD…ô$EÀ¢VF–ôFWf–6T–æfòåE•Uô$ÅTUDôõD…õ44òÀ¢VF–ôFWf–6T–æfòåE•Uô$ÄUô„TE4UBÀ¢VF–ôFWf–6T–æfòåE•Uô$ÄUõ5T´U"À¢VF–ôFWf–6T–æfòåE•Uô$ÄUô%$ôD45BÀ¢ ¢&—fFRgVâVF–ôFWf–6T–æfòçFô÷F–öâ‚“¢FWf–6T÷F–öâ°¢fÂW6"ÒG—RÓÒVF–ôFWf–6T–æfòåE•UõU4%ôDUd”4RÇÂG—RÓÒVF–ôFWf–6T–æfòåE•UõU4%ô„TE4U@¢fÂæÖRÒ&öGV7DæÖRçFõ7G&–ær‚’çF¶T–b…7G&–æs£¦—4æ÷D&Ææ²’ó¢$æG&ö–BVF–òFWf–6R ¢&WGW&âFWf–6T÷F–öâ†–BÂ–b‡W6"’%U4"+rFæÖR"VÇ6RæÖRÂW6"¢Ğ ¢gVâ6Æ÷6R‚’°¢VF–ôÖævW"çVç&Vv—7FW$VF–ôFWf–6T6ÆÆ&6²‡F†—2¢VF–ôÖævW"æ&æFöäVF–ôfö7W5&WVW7B†fö7W5&WVW7B¢öÆÄW†V7WF÷"ç6‡WFF÷väæ÷r‚¢66÷Ræ6æ6VÂ‚¢vVæW&F–öâæ–æ7&VÖVçDæDvWB‚¢6öÖÖæDW†V7WF÷"æW†V7WFR°¢æF—fTVF–òææF—fU7F÷†æF—fT†æFÆR¢æF—fTVF–òææF—fTFW7G&÷’†æF—fT†æFÆR¢Ğ¢6öÖÖæDW†V7WF÷"ç6‡WFF÷vâ‚¢Ğ§Ğ
