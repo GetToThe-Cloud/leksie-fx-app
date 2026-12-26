@@ -8,6 +8,10 @@
 | Android lint and debug APK | Passed; ARM64 and x86_64 APKs built | `lintDebug` and `assembleDebug` in [GitHub Actions run 51963615813](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813) |
 | Native DSP host tests | Passed (1 CTest executable, 0 failures) | `ctest --output-on-failure` in [GitHub Actions run 51963615813](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813) |
 | Compose instrumentation smoke | Passed (6 tests) on Android API 35 x86_64 emulator with software acceleration | Manual emulator job in [GitHub Actions run 51963615813](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813) |
+| Phase 3 Kotlin tests, lint and Android debug build | Passed; ARM64 and x86_64 native builds | [GitHub Actions run 51982810607](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51982810607) |
+| Phase 3 native DSP host tests | Passed (CTest executable, 0 failures) | [GitHub Actions run 51982810607](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51982810607) |
+| Phase 3 debug APK artifact | Produced; 19,036,708-byte artifact | [BeatFlux-v0.2.0-9a834f7-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51982810607/artifacts/17925880678) |
+| Phase 3 Compose instrumentation | Not run; manual emulator job was skipped | [GitHub Actions run 51982810607](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51982810607) |
 | Installable debug APK artifact | Produced; 18,988,899-byte artifact | [BeatFlux-v0.2.0-c1004fc-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813/artifacts/17918625064) |
 
 The run also uploaded the Android test reports as artifact `android-test-reports-c1004fc9078fca9b4bfabb74dbb421bde684ba21` (ID `17917794123`).
