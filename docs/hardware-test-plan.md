@@ -4,10 +4,10 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 
 ## 1. Install and identify routes
 
-1. Download the latest installable debug APK artifact from the Phase 4 GitHub Actions run linked from the pull request and install it on the Galaxy Tab A9+. Workflow artifacts expire; this is a debug build, not a signed release APK.
+1. Download the latest installable v0.4.0 debug APK artifact from the GitHub Actions run linked from the pull request and install it on the Galaxy Tab A9+. Workflow artifacts expire; this is a debug build, not a signed release APK.
 2. Connect the UCA202 through the USB-C OTG adapter/hub. Check whether the tablet can charge at the same time; record hub, charger and cable details.
 3. Open the app and confirm that the UCA202 appears independently as input and output. Record the names shown. Grant microphone permission only when prompted for live input.
-4. Start **SAMPLER TEST** at low level. Import a short user-owned mono file and a stereo file under ten seconds, trigger several pads, and verify that **STOP ALL SAMPLES** stops them. Confirm one-shot playback is not quantized.
+4. Start **SAMPLER TEST** at low level. Import a short user-owned mono file and a stereo file under ten seconds, trigger several pads, and verify that **STOP ALL SAMPLES** stops them. Confirm one-shot playback is not quantized. In pad edit mode, check the waveform against trim start/end, pitch at −12/0/+12 semitones, reverse direction and the 2/4/8-pad split. Confirm a split replaces only consecutive assignments and that each slice plays its trim range.
 5. Stop, reconnect the UCA202, and verify that the device list updates without automatically resuming audio.
 
 ## 2. Live passthrough and effects
@@ -25,6 +25,10 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 3. Exercise repeat lengths 1/1, 1/2, 1/4, 1/8 and 1/16. Listen for stable loops, verify that enabling before a full capture window leaves the live feed intact, then disable and confirm a smooth return.
 4. Arm 1, 2, 4 and 8-bar buildup macros with a known phase. Confirm the downbeat start, increasing noise/riser/roll, drop countdown and cancel behavior. Repeat with unknown phase and confirm arming is unavailable.
 5. Check PANIC, software bypass, route loss and STOP ALL separately while repeat or a macro is active. Verify bypass and route stop silence live FX and do not leave generated buildup running.
+6. At low input level, audition Echo, Reverb, Gate, Stutter, Roll and Reverse Roll. Confirm loop sizes track BPM/division, wet amount stays bounded, bypass returns to dry live input and the sample bus remains independent.
+7. With the live FX echo/reverb active, test Echo Out; then test Vinyl Brake and Backspin. Check each release ramps in/out without a click and returns to live input. Test sampler-only mode and confirm the releases cannot affect sample playback.
+8. Save a combo preset, change its FX values, update it, recall it and restart the app. Save a scene with a distinctive BPM, bank and pad trim, change those settings, recall the scene and verify the saved bank/pad state is restored. Scene recall must not start audio.
+9. Save a route profile for the USB interface, disconnect/reconnect it and apply the profile. A missing input/output match must show a warning and leave audio stopped; after selecting routes manually, pressing Start should work explicitly.
 
 ## 4. Phase 4 lifecycle, drift and accessibility checks
 

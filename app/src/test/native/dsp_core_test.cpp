@@ -3,6 +3,7 @@
 #include "../../main/cpp/three_band_isolator.h"
 #include "../../main/cpp/beat_repeat_core.h"
 #include "../../main/cpp/buildup_core.h"
+#include "../../main/cpp/break_release_core.h"
 #include "../../main/cpp/sampler_core.h"
 
 #include <algorithm>
@@ -89,6 +90,8 @@ void testPadConfigRoundTrip() {
     source.chokeGroup = 7;
     source.quantizeDivision = 3;
     source.routeThroughFx = true;
+    source.pitchSemitones = -7;
+    source.reverse = true;
     const auto copy = djfx::SamplerCore::unpackConfig(djfx::SamplerCore::packConfig(source));
     require(std::abs(copy.gain - source.gain) < 0.003f, "packed pad gain preserves its value");
     require(std::abs(copy.trimStart - source.trimStart) < 0.001f, "packed trim start preserves its value");
@@ -101,6 +104,101 @@ void testPadConfigRoundTrip() {
     require(copy.chokeGroup == source.chokeGroup && copy.quantizeDivision == source.quantizeDivision,
             "packed choke and quantize settings preserve their values");
     require(copy.routeThroughFx, "packed FX routing is retained");
+    require(copy.pitchSemitones == source.pitchSemitones && copy.reverse,
+            "packed sampler pitch and reverse settings are retained");
+}
+
+void testReverseAndPitchPlayback() {
+    std::array<float, 200U> pcm{};
+    for (std::size_t frame = 0; frame < 100U; ++frame) {
+        pcm[frame * 2U] = static_cast<float>(frame) / 100.0f;
+        pcm[frame * 2U + 1U] = pcm[frame * 2U];
+    }
+    djfx::SampleBuffer sample;
+    sample.samples = pcm.data();
+    sample.frameCount = pcm.size() / 2U;
+    djfx::SamplerCore sampler;
+    sampler.setSample(0, &sample);
+    djfx::PadConfig config;
+    config.reverse = true;
+    config.pitchSemitones = 12;
+    sampler.configure(0, config);
+    require(sampler.trigger(0, 120), "reverse pitch sample trigger is accepted");
+    float left = 0.0f, right = 0.0f, fxLeft = 0.0f, fxRight = 0.0f;
+    sampler.renderFrame(left, right, fxLeft, fxRight);
+    require(std::abs(left - 0.99f) < 1e-5f, "reverse starts at the end of the selected trim range");
+    sampler.renderFrame(left, right, fxLeft, fxRight);
+    require(std::abs(left - 0.97f) < 1e-5f, "one octave pitch advances two source frames in reverse");
+    require(sampler.progress(0) > 0.01f, "reverse playback progress advances from zero");
+}
+
+void testBreakReleaseCore() {
+    djfx::BreakReleaseCore gate(8000);
+    gate.configure(djfx::BreakMode::Gate, 1.0f, 0, 120);
+    int openFrames = 0;
+    int mutedFrames = 0;
+    for (int frame = 0; frame < 1000; ++frame) {
+        const auto output = gate.process(0.5f, 0.5f);
+        if (output.left > 0.1f) ++openFrames;
+        if (output.left < 0.01f) ++mutedFrames;
+    }
+    require(openFrames > 100 && mutedFrames > 100, "tempo gate opens and closes with a smoothed envelope");
+
+    djfx::BreakReleaseCore stutter(8000);
+    stutter.configure(djfx::BreakMode::Stutter, 1.0f, 0, 240);
+    for (int frame = 0; frame < 1000; ++frame) {
+        const float input = static_cast<float>(frame) / 1000.0f;
+        stutter.process(input, input);
+    }
+    const auto repeatedStart = stutter.process(0.0f, 0.0f);
+    const auto repeatedMid = [&stutter] {
+        djfx::StereoFrame value{};
+        for (int frame = 0; frame < 500; ++frame) value = stutter.process(0.0f, 0.0f);
+        return value;
+    }();
+    require(std::abs(repeatedStart.left) < 1e-5f && std::abs(repeatedMid.left - 0.500f) < 0.002f,
+            "stutter repeats a fixed captured sample window");
+
+    djfx::BreakReleaseCore release(8000);
+    release.configure(djfx::BreakMode::Off, 0.5f, 0, 120);
+    for (int frame = 0; frame < 2000; ++frame) release.process(0.25f, -0.25f);
+    release.triggerRelease(djfx::ReleaseFx::Backspin);
+    bool finite = true;
+    bool heardTail = false;
+    for (int frame = 0; frame < 4000; ++frame) {
+        const auto output = release.process(0.0f, 0.0f);
+        finite = finite && std::isfinite(output.left) && std::isfinite(output.right);
+        heardTail = heardTail || std::abs(output.left) > 0.01f;
+    }
+    require(finite && heardTail, "backspin release plays a bounded finite history tail");
+}
+
+void testSliceAssignmentsShareOneSample() {
+    std::array<float, 16U> pcm{};
+    for (std::size_t frame = 0; frame < 8U; ++frame) {
+        pcm[frame * 2U] = static_cast<float>(frame + 1U) * 0.1f;
+        pcm[frame * 2U + 1U] = pcm[frame * 2U];
+    }
+    djfx::SampleBuffer sample;
+    sample.samples = pcm.data();
+    sample.frameCount = pcm.size() / 2U;
+    djfx::SamplerCore sampler;
+    sampler.setSample(0, &sample);
+    sampler.setSample(1, &sample);
+    djfx::PadConfig first;
+    first.trimEnd = 0.5f;
+    djfx::PadConfig second;
+    second.trimStart = 0.5f;
+    sampler.configure(0, first);
+    sampler.configure(1, second);
+    require(sampler.trigger(0, 120) && sampler.trigger(1, 120), "two slice pads can use one shared sample buffer");
+    float left = 0.0f, right = 0.0f, fxLeft = 0.0f, fxRight = 0.0f;
+    sampler.renderFrame(left, right, fxLeft, fxRight);
+    require(std::abs(left - 0.6f) < 1e-5f && sample.activeVoices.load() == 2U,
+            "separate trim slices render independently while sharing buffer ownership");
+    sampler.stopAll();
+    for (int frame = 0; frame < 64; ++frame) sampler.renderFrame(left, right, fxLeft, fxRight);
+    require(sample.activeVoices.load() == 0U, "shared slice voices release ownership cleanly");
 }
 
 void testRapidRestartDoesNotStack() {
@@ -434,6 +532,9 @@ int main() {
     testFilterParametersStayFinite();
     testEchoFeedbackIsBounded();
     testPadConfigRoundTrip();
+    testReverseAndPitchPlayback();
+    testBreakReleaseCore();
+    testSliceAssignmentsShareOneSample();
     testRapidRestartDoesNotStack();
     testTrimAndFade();
     testHoldLoopAndStopAll();
@@ -445,7 +546,7 @@ int main() {
     testBuildupGeneratesBoundedOriginalEffects();
     testStereoRingInterpolatesFractionalFrames();
     testAdaptiveDriftCorrectorTracksClockOffsetWithinBounds();
-    std::cout << "17 native DSP, ring and sampler checks passed\n";
+    std::cout << "20 native DSP, ring and sampler checks passed\n";
     return 0;
 }
 

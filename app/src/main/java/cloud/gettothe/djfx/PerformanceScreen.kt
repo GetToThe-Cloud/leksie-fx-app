@@ -2,6 +2,7 @@ package cloud.gettothe.djfx
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -119,6 +121,19 @@ internal fun PerformanceScreen(
     onSetBeatRepeat: (Boolean, Int) -> Unit = { _, _ -> },
     onArmBuildup: (Int) -> Unit = {},
     onCancelBuildup: () -> Unit = {},
+    onSliceSamples: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onSetBreakFx: (BreakFxMode, Float, Int) -> Unit = { _, _, _ -> },
+    onReleaseFx: (ReleaseFxMode) -> Unit = {},
+    onApplyComboPreset: (String) -> Unit = {},
+    onSaveComboPreset: (String) -> Unit = {},
+    onUpdateComboPreset: (String) -> Unit = {},
+    onDeleteComboPreset: (String) -> Unit = {},
+    onSaveScene: (String) -> Unit = {},
+    onApplyScene: (String) -> Unit = {},
+    onDeleteScene: (String) -> Unit = {},
+    onSaveRouteProfile: (String) -> Unit = {},
+    onApplyRouteProfile: (String) -> Unit = {},
+    onDeleteRouteProfile: (String) -> Unit = {},
 ) {
     var editingTarget by remember { mutableStateOf<Pair<String, PadInfo>?>(null) }
     var renameBankId by remember { mutableStateOf<String?>(null) }
@@ -139,6 +154,10 @@ internal fun PerformanceScreen(
                         }
                     }
                 }
+                state.error?.let { ErrorBanner("AUDIO", it) }
+                state.routeProfileWarning?.let { ErrorBanner("ROUTE PROFILE", it) }
+                val missingSamples = state.pads.count { it.missingSource }
+                if (missingSamples > 0) ErrorBanner("SAMPLES", "$missingSamples sample file${if (missingSamples == 1) " is" else "s are"} unavailable. Re-select or replace the file in pad edit mode.")
                 if (state.page == PerformancePage.SAMPLER) {
                     SamplerPage(
                         modifier = Modifier.weight(1f).fillMaxWidth(), state = state,
@@ -160,7 +179,12 @@ internal fun PerformanceScreen(
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                                     Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         RoutePanel(state, onSelectInput, onSelectOutput, onLiveStart, onTestStart, onStop)
-                                        FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain, onSetIsolator, onSetBeatRepeat, onArmBuildup, onCancelBuildup)
+                                        SessionProfilesPanel(state, onSaveScene, onApplyScene, onDeleteScene,
+                                            onSaveRouteProfile, onApplyRouteProfile, onDeleteRouteProfile)
+                                        FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain,
+                                            onSetIsolator, onSetBeatRepeat, onArmBuildup, onCancelBuildup,
+                                            onSetBreakFx, onReleaseFx, onApplyComboPreset, onSaveComboPreset,
+                                            onUpdateComboPreset, onDeleteComboPreset)
                                     }
                                     SamplerPanel(
                                         modifier = Modifier.weight(1.25f), state = state,
@@ -172,7 +196,12 @@ internal fun PerformanceScreen(
                                 }
                             } else {
                                 RoutePanel(state, onSelectInput, onSelectOutput, onLiveStart, onTestStart, onStop)
-                                FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain, onSetIsolator, onSetBeatRepeat, onArmBuildup, onCancelBuildup)
+                                SessionProfilesPanel(state, onSaveScene, onApplyScene, onDeleteScene,
+                                    onSaveRouteProfile, onApplyRouteProfile, onDeleteRouteProfile)
+                                FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain,
+                                    onSetIsolator, onSetBeatRepeat, onArmBuildup, onCancelBuildup,
+                                    onSetBreakFx, onReleaseFx, onApplyComboPreset, onSaveComboPreset,
+                                    onUpdateComboPreset, onDeleteComboPreset)
                                 SamplerPanel(
                                     modifier = Modifier.fillMaxWidth(), state = state,
                                     onSampleGain = onSampleGain, onSelectPad = onSelectPad,
@@ -181,7 +210,6 @@ internal fun PerformanceScreen(
                                     editMode = state.editMode,
                                 )
                             }
-                            state.error?.let { ErrorBanner(it) }
                             Text("Local audio only · 48 kHz stereo · hardware latency not measured", color = TextMuted, fontSize = 12.sp)
                         }
                     }
@@ -196,6 +224,7 @@ internal fun PerformanceScreen(
                     onSave = { updated -> onSetPadConfig(bankId, pad.index, updated); editingTarget = null },
                     onLoadAudio = { onLoadSample(bankId, pad.index) },
                     onClearAudio = { onClearSample(bankId, pad.index) },
+                    onSlice = { count -> onSliceSamples(bankId, pad.index, count); editingTarget = null },
                 )
             }
             renameBankId?.let { bankId ->
@@ -318,8 +347,33 @@ private fun Header(
                         else "PHASE UNKNOWN",
                         color = if (state.phaseKnown) Teal else TextMuted, fontSize = 9.sp,
                     )
+                    BeatPhaseVisualizer(state.beatPhase, state.phaseKnown)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BeatPhaseVisualizer(phase: Float, known: Boolean) {
+    Canvas(
+        Modifier.width(72.dp).height(22.dp).testTag("beat-phase-visualizer")
+            .semantics {
+                contentDescription = if (known) "Beat phase ${(phase * 100f).roundToInt()} percent" else "Beat phase unknown"
+            },
+    ) {
+        val active = if (known) (phase.coerceIn(0f, 0.999f) * 16f).toInt() else -1
+        val column = size.width / 16f
+        repeat(16) { index ->
+            val isBeat = known && index == active
+            val height = if (isBeat) size.height else size.height * 0.35f
+            val x = index * column + column / 2f
+            drawLine(
+                color = if (isBeat) Teal else TextMuted.copy(alpha = if (known) 0.62f else 0.24f),
+                start = Offset(x, (size.height - height) / 2f),
+                end = Offset(x, (size.height + height) / 2f),
+                strokeWidth = (column * 0.58f).coerceAtLeast(1.dp.toPx()),
+            )
         }
     }
 }
@@ -465,6 +519,12 @@ private fun FxPanel(
     onSetBeatRepeat: (Boolean, Int) -> Unit,
     onArmBuildup: (Int) -> Unit,
     onCancelBuildup: () -> Unit,
+    onSetBreakFx: (BreakFxMode, Float, Int) -> Unit,
+    onReleaseFx: (ReleaseFxMode) -> Unit,
+    onApplyComboPreset: (String) -> Unit,
+    onSaveComboPreset: (String) -> Unit,
+    onUpdateComboPreset: (String) -> Unit,
+    onDeleteComboPreset: (String) -> Unit,
 ) {
     PanelCard("FX PROCESSOR", "One-pole filter and bounded stereo echo") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -555,6 +615,32 @@ private fun FxPanel(
         }
         Text("Filtered noise, rising tone and a snare-like roll accelerate toward the drop.", color = TextMuted, fontSize = 10.sp)
     }
+    PanelCard("BREAK FX", "Echo, reverb, gate and loop breaks affect live input only") {
+        EnumPicker("BREAK MODE", state.breakMode.title, BreakFxMode.values().toList(), { it.title }) {
+            onSetBreakFx(it, state.breakAmount, state.breakDivision)
+        }
+        LabeledSlider("BREAK AMOUNT", state.breakAmount, "${(state.breakAmount * 100f).roundToInt()}%", {
+            onSetBreakFx(state.breakMode, it, state.breakDivision)
+        }, Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("LOOP", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+            listOf("1/2", "1/4", "1/8").forEachIndexed { index, label ->
+                DivisionButton(label, state.breakDivision == index, { onSetBreakFx(state.breakMode, state.breakAmount, index) })
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReleaseFxMode.values().forEach { mode ->
+                OutlinedButton(
+                    onClick = { onReleaseFx(mode) },
+                    enabled = state.engineState == EngineState.RUNNING && !state.testMode && !state.bypassed &&
+                        (mode != ReleaseFxMode.ECHO_OUT || state.breakMode == BreakFxMode.ECHO || state.breakMode == BreakFxMode.REVERB),
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("release-${mode.name.lowercase()}"),
+                ) { Text(mode.title.uppercase(), color = Amber, fontSize = 9.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+        Text("Echo out drains the live delay. Brake and backspin use a short preallocated live-input buffer. The sampler bus stays independent.", color = TextMuted, fontSize = 10.sp)
+    }
+    ComboPresetPanel(state, onApplyComboPreset, onSaveComboPreset, onUpdateComboPreset, onDeleteComboPreset)
 }
 
 @Composable
@@ -569,6 +655,148 @@ private fun BandFader(label: String, db: Float, modifier: Modifier = Modifier, o
             onValueChange = { onValue(it.coerceIn(-24f, 6f)) },
             valueRange = -24f..6f,
             modifier = Modifier.height(48.dp),
+        )
+    }
+}
+
+@Composable
+private fun ComboPresetPanel(
+    state: PerformanceState,
+    onApply: (String) -> Unit,
+    onSave: (String) -> Unit,
+    onUpdate: (String) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    var selectedId by remember(state.selectedComboPresetId, state.comboPresets) {
+        mutableStateOf(state.selectedComboPresetId ?: state.comboPresets.firstOrNull()?.id)
+    }
+    var expanded by remember { mutableStateOf(false) }
+    var showSave by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    val selected = state.comboPresets.firstOrNull { it.id == selectedId }
+    PanelCard("COMBO PRESETS", "Save and recall a complete FX combination") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Text(selected?.name ?: "Select preset", color = TextMain, maxLines = 1)
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    state.comboPresets.forEach { preset ->
+                        DropdownMenuItem(text = { Text(preset.name) }, onClick = {
+                            selectedId = preset.id
+                            expanded = false
+                            onApply(preset.id)
+                        })
+                    }
+                }
+            }
+            OutlinedButton(onClick = { selectedId?.let(onUpdate) }, enabled = selected != null,
+                modifier = Modifier.height(48.dp).testTag("combo-update")) { Text("UPDATE", color = Teal) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { name = ""; showSave = true }, modifier = Modifier.weight(1f).height(48.dp)
+                .testTag("combo-save")) { Text("SAVE AS", color = Teal) }
+            OutlinedButton(onClick = { selectedId?.let(onDelete) }, enabled = selected != null,
+                modifier = Modifier.weight(1f).height(48.dp).testTag("combo-delete")) { Text("DELETE", color = Red) }
+        }
+    }
+    if (showSave) {
+        AlertDialog(
+            onDismissRequest = { showSave = false },
+            title = { Text("Save combo preset") },
+            text = { OutlinedTextField(name, { name = it.take(24) }, label = { Text("Preset name") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { onSave(name); showSave = false }) { Text("SAVE") } },
+            dismissButton = { TextButton(onClick = { showSave = false }) { Text("CANCEL") } },
+        )
+    }
+}
+
+@Composable
+private fun SessionProfilesPanel(
+    state: PerformanceState,
+    onSaveScene: (String) -> Unit,
+    onApplyScene: (String) -> Unit,
+    onDeleteScene: (String) -> Unit,
+    onSaveRoute: (String) -> Unit,
+    onApplyRoute: (String) -> Unit,
+    onDeleteRoute: (String) -> Unit,
+) {
+    var sceneId by remember(state.selectedSceneId, state.scenes) {
+        mutableStateOf(state.selectedSceneId ?: state.scenes.firstOrNull()?.id)
+    }
+    var routeId by remember(state.selectedRouteProfileId, state.routeProfiles) {
+        mutableStateOf(state.selectedRouteProfileId ?: state.routeProfiles.firstOrNull()?.id)
+    }
+    var sceneMenu by remember { mutableStateOf(false) }
+    var routeMenu by remember { mutableStateOf(false) }
+    var pendingSceneId by remember { mutableStateOf<String?>(null) }
+    var saveKind by remember { mutableStateOf<String?>(null) }
+    var profileName by remember { mutableStateOf("") }
+    val selectedScene = state.scenes.firstOrNull { it.id == sceneId }
+    val selectedRoute = state.routeProfiles.firstOrNull { it.id == routeId }
+
+    PanelCard("SHOW SCENES & ROUTES", "Local recalls for sets and exact device labels") {
+        Text("SCENE · BPM, FX, bank and pad settings", color = TextMuted, fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { sceneMenu = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Text(selectedScene?.name ?: "No saved scene", color = TextMain, maxLines = 1)
+                }
+                DropdownMenu(expanded = sceneMenu, onDismissRequest = { sceneMenu = false }) {
+                    state.scenes.forEach { scene ->
+                        DropdownMenuItem(text = { Text(scene.name) }, onClick = { sceneId = scene.id; sceneMenu = false })
+                    }
+                }
+            }
+            OutlinedButton(onClick = { pendingSceneId = sceneId }, enabled = selectedScene != null,
+                modifier = Modifier.height(48.dp).testTag("scene-apply")) { Text("RECALL", color = Teal) }
+            OutlinedButton(onClick = { saveKind = "scene"; profileName = "" },
+                modifier = Modifier.height(48.dp).testTag("scene-save")) { Text("SAVE", color = Amber) }
+            OutlinedButton(onClick = { sceneId?.let(onDeleteScene) }, enabled = selectedScene != null,
+                modifier = Modifier.height(48.dp).testTag("scene-delete")) { Text("DELETE", color = Red) }
+        }
+
+        Text("ROUTE PROFILE · select devices, then start explicitly", color = TextMuted, fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f)) {
+                OutlinedButton(onClick = { routeMenu = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                    Text(selectedRoute?.name ?: "No saved route", color = TextMain, maxLines = 1)
+                }
+                DropdownMenu(expanded = routeMenu, onDismissRequest = { routeMenu = false }) {
+                    state.routeProfiles.forEach { profile ->
+                        DropdownMenuItem(text = { Text(profile.name) }, onClick = { routeId = profile.id; routeMenu = false })
+                    }
+                }
+            }
+            OutlinedButton(onClick = { routeId?.let(onApplyRoute) }, enabled = selectedRoute != null,
+                modifier = Modifier.height(48.dp).testTag("route-profile-apply")) { Text("SELECT", color = Teal) }
+            OutlinedButton(onClick = { saveKind = "route"; profileName = "" },
+                modifier = Modifier.height(48.dp).testTag("route-profile-save")) { Text("SAVE", color = Amber) }
+            OutlinedButton(onClick = { routeId?.let(onDeleteRoute) }, enabled = selectedRoute != null,
+                modifier = Modifier.height(48.dp).testTag("route-profile-delete")) { Text("DELETE", color = Red) }
+        }
+    }
+
+    saveKind?.let { kind ->
+        AlertDialog(
+            onDismissRequest = { saveKind = null },
+            title = { Text(if (kind == "scene") "Save performance scene" else "Save route profile") },
+            text = { OutlinedTextField(profileName, { profileName = it.take(24) }, label = { Text("Name") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = {
+                if (kind == "scene") onSaveScene(profileName) else onSaveRoute(profileName)
+                saveKind = null
+            }) { Text("SAVE") } },
+            dismissButton = { TextButton(onClick = { saveKind = null }) { Text("CANCEL") } },
+        )
+    }
+    pendingSceneId?.let { id ->
+        val scene = state.scenes.firstOrNull { it.id == id }
+        AlertDialog(
+            onDismissRequest = { pendingSceneId = null },
+            title = { Text("Recall ${scene?.name ?: "scene"}?") },
+            text = { Text("This restores tempo, FX, levels, bank selection and all 16 pad assignments. Missing sample files will be shown as warnings.") },
+            confirmButton = { TextButton(onClick = { pendingSceneId = null; onApplyScene(id) }) { Text("RECALL") } },
+            dismissButton = { TextButton(onClick = { pendingSceneId = null }) { Text("CANCEL") } },
         )
     }
 }
@@ -720,7 +948,6 @@ private fun SamplerPage(
             onSelectPad = onSelectPad, onTriggerPad = onTriggerPad, onReleasePad = onReleasePad,
             editMode = state.editMode, modifier = Modifier.weight(1f),
         )
-        state.error?.let { ErrorBanner(it) }
     }
 }
 
@@ -839,9 +1066,11 @@ private fun PadEditorDialog(
     onSave: (PadInfo) -> Unit,
     onLoadAudio: () -> Unit,
     onClearAudio: () -> Unit,
+    onSlice: (Int) -> Unit,
 ) {
     var draft by remember(bankId, source.index) { mutableStateOf(source) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmSlice by remember { mutableStateOf<Int?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("EDIT PAD ${source.index + 1}") },
@@ -859,9 +1088,15 @@ private fun PadEditorDialog(
                         ) {}
                     }
                 }
+                SampleWaveform(draft.waveform, draft.trimStart, draft.trimEnd)
                 LabeledSlider("PAD GAIN", draft.gain / 1.5f, "${(draft.gain * 100).roundToInt()}%", { draft = draft.copy(gain = it * 1.5f) }, Modifier.fillMaxWidth())
                 LabeledSlider("TRIM START", draft.trimStart, "${(draft.trimStart * 100).roundToInt()}%", { draft = draft.copy(trimStart = it.coerceAtMost(draft.trimEnd - 0.01f)) }, Modifier.fillMaxWidth())
                 LabeledSlider("TRIM END", draft.trimEnd, "${(draft.trimEnd * 100).roundToInt()}%", { draft = draft.copy(trimEnd = it.coerceAtLeast(draft.trimStart + 0.01f)) }, Modifier.fillMaxWidth())
+                LabeledSlider("PITCH", (draft.pitchSemitones + 12) / 24f, "${draft.pitchSemitones} st", { draft = draft.copy(pitchSemitones = (it * 24f - 12f).roundToInt()) }, Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("REVERSE", color = TextMain, modifier = Modifier.weight(1f))
+                    Switch(checked = draft.reverse, onCheckedChange = { draft = draft.copy(reverse = it) })
+                }
                 LabeledSlider("FADE IN", draft.fadeInMs / 1000f, "${draft.fadeInMs} ms", { draft = draft.copy(fadeInMs = (it * 1000).roundToInt()) }, Modifier.fillMaxWidth())
                 LabeledSlider("FADE OUT", draft.fadeOutMs / 1000f, "${draft.fadeOutMs} ms", { draft = draft.copy(fadeOutMs = (it * 1000).roundToInt()) }, Modifier.fillMaxWidth())
                 EnumPicker("PLAY MODE", draft.playbackMode.title, PadPlaybackMode.values().toList(), { it.title }) { draft = draft.copy(playbackMode = it) }
@@ -876,6 +1111,17 @@ private fun PadEditorDialog(
                     Checkbox(checked = draft.routeThroughFx, onCheckedChange = { draft = draft.copy(routeThroughFx = it) })
                 }
                 Text("Audio: ${if (draft.loaded) "ready" else if (draft.missingSource) "file unavailable" else "empty"}", color = TextMuted, fontSize = 11.sp)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SPLIT SAMPLE", color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                    listOf(2, 4, 8).forEach { count ->
+                        OutlinedButton(
+                            onClick = { confirmSlice = count },
+                            enabled = draft.loaded && source.index + count <= 16,
+                            modifier = Modifier.height(48.dp).testTag("slice-$count"),
+                        ) { Text("$count PADS", color = Teal) }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onDismiss(); onLoadAudio() }, modifier = Modifier.weight(1f)) {
                         Text(if (draft.sourceUri == null) "LOAD AUDIO" else "REPLACE AUDIO", color = Teal)
@@ -897,6 +1143,38 @@ private fun PadEditorDialog(
             confirmButton = { TextButton(onClick = { confirmClear = false; draft = draft.copy(sourceUri = null, loaded = false); onClearAudio() }) { Text("CLEAR") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("CANCEL") } },
         )
+    }
+    confirmSlice?.let { count ->
+        AlertDialog(
+            onDismissRequest = { confirmSlice = null },
+            title = { Text("Split sample across $count pads?") },
+            text = { Text("This assigns equal slices of the selected trim range to pads ${source.index + 1}–${source.index + count}. Existing assignments in those slots will be replaced; source files stay on this device.") },
+            confirmButton = { TextButton(onClick = { confirmSlice = null; onSlice(count) }) { Text("SPLIT") } },
+            dismissButton = { TextButton(onClick = { confirmSlice = null }) { Text("CANCEL") } },
+        )
+    }
+}
+
+@Composable
+private fun SampleWaveform(peaks: List<Float>, trimStart: Float, trimEnd: Float) {
+    if (peaks.isEmpty()) {
+        Text("WAVEFORM · load audio to preview", color = TextMuted, fontSize = 10.sp)
+        return
+    }
+    Canvas(
+        Modifier.fillMaxWidth().height(78.dp).clip(RoundedCornerShape(8.dp)).background(PanelRaised)
+            .testTag("pad-waveform")
+            .semantics { contentDescription = "Sample waveform with highlighted trim range" },
+    ) {
+        val center = size.height / 2f
+        val step = size.width / peaks.size
+        peaks.forEachIndexed { index, peak ->
+            val position = index.toFloat() / peaks.size
+            val color = if (position in trimStart..trimEnd) Teal else TextMuted.copy(alpha = 0.35f)
+            val half = (peak.coerceIn(0f, 1f) * center * 0.9f).coerceAtLeast(1.dp.toPx())
+            drawLine(color, Offset(index * step + step / 2f, center - half),
+                Offset(index * step + step / 2f, center + half), strokeWidth = 2.dp.toPx())
+        }
     }
 }
 
@@ -954,9 +1232,9 @@ private fun PanelCard(title: String, subtitle: String, modifier: Modifier = Modi
 }
 
 @Composable
-private fun ErrorBanner(message: String) {
+private fun ErrorBanner(label: String, message: String) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF451F27)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("AUDIO ROUTE", color = Red, fontWeight = FontWeight.Black, fontSize = 11.sp)
+        Text(label, color = Red, fontWeight = FontWeight.Black, fontSize = 11.sp)
         Spacer(Modifier.width(10.dp))
         Text(message, color = TextMain, fontSize = 12.sp)
     }

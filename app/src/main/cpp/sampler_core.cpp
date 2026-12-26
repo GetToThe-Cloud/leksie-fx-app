@@ -16,6 +16,14 @@ std::size_t msToFrames(int milliseconds) noexcept {
            static_cast<std::size_t>(kSamplerSampleRate) / 1000U;
 }
 
+constexpr std::array<float, 25> kPitchRatios{
+    0.5f, 0.52973155f, 0.56123102f, 0.59460356f, 0.62996052f,
+    0.66741993f, 0.70710678f, 0.74915354f, 0.79370053f, 0.84089642f,
+    0.89089872f, 0.94387431f, 1.0f, 1.05946309f, 1.12246205f,
+    1.18920712f, 1.25992105f, 1.33483985f, 1.41421356f, 1.49830708f,
+    1.58740105f, 1.68179283f, 1.78179744f, 1.88774863f, 2.0f,
+};
+
 } // namespace
 
 PadConfig SamplerCore::normalize(const PadConfig& source) noexcept {
@@ -28,6 +36,7 @@ PadConfig SamplerCore::normalize(const PadConfig& source) noexcept {
     result.fadeOutMs = std::clamp(result.fadeOutMs, 0, 1000);
     result.chokeGroup = std::clamp(result.chokeGroup, 0, 8);
     result.quantizeDivision = std::clamp(result.quantizeDivision, 0, 4);
+    result.pitchSemitones = std::clamp(result.pitchSemitones, -12, 12);
     if (static_cast<unsigned>(result.mode) > static_cast<unsigned>(PlaybackMode::ToggleLoop)) {
         result.mode = PlaybackMode::OneShot;
     }
@@ -42,44 +51,49 @@ std::uint64_t SamplerCore::packConfig(const PadConfig& source) noexcept {
     const auto quantize = [](float value, float maximum, std::uint64_t steps) {
         return static_cast<std::uint64_t>(std::lround((value / maximum) * static_cast<float>(steps)));
     };
-    const std::uint64_t gain = quantize(config.gain, 1.5f, 1023U);
-    const std::uint64_t trimStart = quantize(config.trimStart, 1.0f, 4095U);
-    const std::uint64_t trimEnd = quantize(config.trimEnd, 1.0f, 4095U);
+    const std::uint64_t gain = quantize(config.gain, 1.5f, 255U);
+    const std::uint64_t trimStart = quantize(config.trimStart, 1.0f, 2047U);
+    const std::uint64_t trimEnd = quantize(config.trimEnd, 1.0f, 2047U);
     const std::uint64_t fadeIn = quantize(static_cast<float>(config.fadeInMs), 1000.0f, 255U);
     const std::uint64_t fadeOut = quantize(static_cast<float>(config.fadeOutMs), 1000.0f, 255U);
     return gain |
-           (trimStart << 10U) |
-           (trimEnd << 22U) |
-           (fadeIn << 34U) |
-           (fadeOut << 42U) |
-           (static_cast<std::uint64_t>(config.mode) << 50U) |
-           (static_cast<std::uint64_t>(config.retrigger) << 52U) |
-           (static_cast<std::uint64_t>(config.chokeGroup) << 54U) |
-           (static_cast<std::uint64_t>(config.quantizeDivision) << 58U) |
-           (static_cast<std::uint64_t>(config.routeThroughFx ? 1U : 0U) << 61U);
+           (trimStart << 8U) |
+           (trimEnd << 19U) |
+           (fadeIn << 30U) |
+           (fadeOut << 38U) |
+           (static_cast<std::uint64_t>(config.mode) << 46U) |
+           (static_cast<std::uint64_t>(config.retrigger) << 48U) |
+           (static_cast<std::uint64_t>(config.chokeGroup) << 50U) |
+           (static_cast<std::uint64_t>(config.quantizeDivision) << 54U) |
+           (static_cast<std::uint64_t>(config.routeThroughFx ? 1U : 0U) << 57U) |
+           (static_cast<std::uint64_t>(config.pitchSemitones + 12) << 58U) |
+           (static_cast<std::uint64_t>(config.reverse ? 1U : 0U) << 63U);
 }
 
 PadConfig SamplerCore::unpackConfig(std::uint64_t packed) noexcept {
     PadConfig result;
-    const auto gain = packed & 0x3FFU;
-    const auto trimStart = (packed >> 10U) & 0xFFFU;
-    const auto trimEnd = (packed >> 22U) & 0xFFFU;
-    const auto fadeIn = (packed >> 34U) & 0xFFU;
-    const auto fadeOut = (packed >> 42U) & 0xFFU;
-    const auto mode = (packed >> 50U) & 0x3U;
-    const auto retrigger = (packed >> 52U) & 0x3U;
-    const auto choke = (packed >> 54U) & 0xFU;
-    const auto quantize = (packed >> 58U) & 0x7U;
-    result.gain = static_cast<float>(gain) / 1023.0f * 1.5f;
-    result.trimStart = static_cast<float>(trimStart) / 4095.0f;
-    result.trimEnd = static_cast<float>(trimEnd) / 4095.0f;
+    const auto gain = packed & 0xFFU;
+    const auto trimStart = (packed >> 8U) & 0x7FFU;
+    const auto trimEnd = (packed >> 19U) & 0x7FFU;
+    const auto fadeIn = (packed >> 30U) & 0xFFU;
+    const auto fadeOut = (packed >> 38U) & 0xFFU;
+    const auto mode = (packed >> 46U) & 0x3U;
+    const auto retrigger = (packed >> 48U) & 0x3U;
+    const auto choke = (packed >> 50U) & 0xFU;
+    const auto quantize = (packed >> 54U) & 0x7U;
+    const auto pitch = (packed >> 58U) & 0x1FU;
+    result.gain = static_cast<float>(gain) / 255.0f * 1.5f;
+    result.trimStart = static_cast<float>(trimStart) / 2047.0f;
+    result.trimEnd = static_cast<float>(trimEnd) / 2047.0f;
     result.fadeInMs = static_cast<int>(std::lround(static_cast<float>(fadeIn) / 255.0f * 1000.0f));
     result.fadeOutMs = static_cast<int>(std::lround(static_cast<float>(fadeOut) / 255.0f * 1000.0f));
     result.mode = clampEnum<PlaybackMode>(mode, 2U, PlaybackMode::OneShot);
     result.retrigger = clampEnum<RetriggerPolicy>(retrigger, 2U, RetriggerPolicy::Restart);
     result.chokeGroup = static_cast<int>(std::min<std::uint64_t>(choke, 8U));
     result.quantizeDivision = static_cast<int>(std::min<std::uint64_t>(quantize, 4U));
-    result.routeThroughFx = ((packed >> 61U) & 1U) != 0U;
+    result.routeThroughFx = ((packed >> 57U) & 1U) != 0U;
+    result.pitchSemitones = static_cast<int>(std::min<std::uint64_t>(pitch, 24U)) - 12;
+    result.reverse = ((packed >> 63U) & 1U) != 0U;
     return normalize(result);
 }
 
@@ -147,7 +161,7 @@ void SamplerCore::startVoice(Voice& voice, std::size_t pad, SampleBuffer* sample
     const std::size_t end = std::clamp(requestedEnd, start + 1U, sample->frameCount);
     voice.sample = sample;
     voice.pad = pad;
-    voice.cursor = start;
+    voice.cursorFrame = safe.reverse ? static_cast<double>(end - 1U) : static_cast<double>(start);
     voice.startFrame = start;
     voice.endFrame = end;
     voice.fadeInFrames = msToFrames(safe.fadeInMs);
@@ -156,10 +170,12 @@ void SamplerCore::startVoice(Voice& voice, std::size_t pad, SampleBuffer* sample
     voice.releaseTotal = 0;
     voice.releaseRemaining = 0;
     voice.gain = safe.gain;
+    voice.playbackStep = kPitchRatios[static_cast<std::size_t>(safe.pitchSemitones + 12)];
     voice.mode = safe.mode;
     voice.retrigger = safe.retrigger;
     voice.chokeGroup = safe.chokeGroup;
     voice.routeThroughFx = safe.routeThroughFx;
+    voice.reverse = safe.reverse;
     voice.scheduled = false;
     voice.scheduledFrame = 0;
     if (safe.quantizeDivision > 0) {
@@ -198,7 +214,7 @@ void SamplerCore::releaseVoice(Voice& voice) noexcept {
         voice.sample->activeVoices.fetch_sub(1U, std::memory_order_relaxed);
         voice.sample = nullptr;
     }
-    voice.cursor = 0;
+    voice.cursorFrame = 0.0;
     voice.scheduled = false;
     voice.releaseTotal = 0;
     voice.releaseRemaining = 0;
@@ -225,9 +241,12 @@ void SamplerCore::renderFrame(float& dryLeft, float& dryRight, float& fxLeft, fl
             if (frameClock_ < voice.scheduledFrame) continue;
             voice.scheduled = false;
         }
-        if (voice.cursor >= voice.endFrame) {
+        const bool atEnd = voice.reverse ? voice.cursorFrame < static_cast<double>(voice.startFrame)
+                                         : voice.cursorFrame >= static_cast<double>(voice.endFrame);
+        if (atEnd) {
             if (voice.mode == PlaybackMode::ToggleLoop) {
-                voice.cursor = voice.startFrame;
+                voice.cursorFrame = voice.reverse ? static_cast<double>(voice.endFrame - 1U)
+                                                  : static_cast<double>(voice.startFrame);
             } else {
                 releaseVoice(voice);
                 continue;
@@ -235,19 +254,30 @@ void SamplerCore::renderFrame(float& dryLeft, float& dryRight, float& fxLeft, fl
         }
 
         float envelope = 1.0f;
-        const std::size_t elapsed = voice.cursor - voice.startFrame;
-        const std::size_t remaining = voice.endFrame - voice.cursor;
-        if (voice.fadeInFrames > 0U && elapsed < voice.fadeInFrames) {
-            envelope *= static_cast<float>(elapsed + 1U) / static_cast<float>(voice.fadeInFrames);
+        const double elapsed = voice.reverse
+            ? static_cast<double>(voice.endFrame - 1U) - voice.cursorFrame
+            : voice.cursorFrame - static_cast<double>(voice.startFrame);
+        const double remaining = voice.reverse
+            ? voice.cursorFrame - static_cast<double>(voice.startFrame) + 1.0
+            : static_cast<double>(voice.endFrame) - voice.cursorFrame;
+        if (voice.fadeInFrames > 0U && elapsed < static_cast<double>(voice.fadeInFrames)) {
+            envelope *= static_cast<float>(elapsed + 1.0) / static_cast<float>(voice.fadeInFrames);
         }
-        if (voice.fadeOutFrames > 0U && remaining <= voice.fadeOutFrames) {
+        if (voice.fadeOutFrames > 0U && remaining <= static_cast<double>(voice.fadeOutFrames)) {
             envelope *= static_cast<float>(remaining) / static_cast<float>(voice.fadeOutFrames);
         }
         if (voice.releaseRemaining > 0U) {
             envelope *= static_cast<float>(voice.releaseRemaining) / static_cast<float>(voice.releaseTotal);
         }
-        const float left = voice.sample->samples[voice.cursor * 2U] * voice.gain * envelope;
-        const float right = voice.sample->samples[voice.cursor * 2U + 1U] * voice.gain * envelope;
+        const auto firstFrame = static_cast<std::size_t>(voice.cursorFrame);
+        const auto secondFrame = std::min(firstFrame + 1U, voice.endFrame - 1U);
+        const float fraction = static_cast<float>(voice.cursorFrame - static_cast<double>(firstFrame));
+        const float leftSample = voice.sample->samples[firstFrame * 2U] +
+            (voice.sample->samples[secondFrame * 2U] - voice.sample->samples[firstFrame * 2U]) * fraction;
+        const float rightSample = voice.sample->samples[firstFrame * 2U + 1U] +
+            (voice.sample->samples[secondFrame * 2U + 1U] - voice.sample->samples[firstFrame * 2U + 1U]) * fraction;
+        const float left = leftSample * voice.gain * envelope;
+        const float right = rightSample * voice.gain * envelope;
         if (voice.routeThroughFx) {
             fxLeft += left;
             fxRight += right;
@@ -255,7 +285,8 @@ void SamplerCore::renderFrame(float& dryLeft, float& dryRight, float& fxLeft, fl
             dryLeft += left;
             dryRight += right;
         }
-        ++voice.cursor;
+        voice.cursorFrame += voice.reverse ? -static_cast<double>(voice.playbackStep)
+                                           : static_cast<double>(voice.playbackStep);
         if (voice.releaseRemaining > 0U && --voice.releaseRemaining == 0U) {
             releaseVoice(voice);
         }
@@ -281,9 +312,11 @@ float SamplerCore::progress(std::size_t pad) const noexcept {
         }
     }
     if (latest == nullptr || latest->endFrame <= latest->startFrame) return -1.0f;
-    const auto elapsed = latest->cursor > latest->startFrame ? latest->cursor - latest->startFrame : 0U;
-    const auto length = latest->endFrame - latest->startFrame;
-    return std::clamp(static_cast<float>(elapsed) / static_cast<float>(length), 0.0f, 1.0f);
+    const double length = static_cast<double>(latest->endFrame - latest->startFrame);
+    const double elapsed = latest->reverse
+        ? static_cast<double>(latest->endFrame - 1U) - latest->cursorFrame
+        : latest->cursorFrame - static_cast<double>(latest->startFrame);
+    return std::clamp(static_cast<float>(elapsed / length), 0.0f, 1.0f);
 }
 
 } // namespace djfx

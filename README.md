@@ -18,6 +18,12 @@ Public source for an offline-first native Android performance effects processor 
 - Sample-only output mode does not request microphone permission. Samples remain dry by default; optional ducking attenuates the live music bus only.
 - Pad playback progress and sample output meter. Samples still require a connected output route to be audible.
 
+## Phase 3 and show workflow
+
+- Beat-phase visualization, editable FX combination presets, live-input break effects and release effects.
+- Per-pad waveform preview, trim range, reverse and semitone pitch. Split one loaded sample across 2, 4 or 8 consecutive pads.
+- Save and recall scenes with BPM, FX, sample levels, active bank and all pad settings. Save route profiles by device labels; selecting a profile never starts audio automatically.
+
 ## Build
 
 Requirements: JDK 17, Android SDK Platform 36, Android NDK `27.2.12479018`, CMake `3.22.1`, and the SDK licenses accepted. The Gradle Wrapper pins Gradle 8.13 and its published SHA-256 checksum.
@@ -45,8 +51,8 @@ See [sampler guide and archive format](docs/sampler.md), [audio routing](docs/au
 - Loop playback is a basic sample loop. It has no beat-stretching, BPM synchronization or crossfade editor. Quantization schedules a trigger to the next grid using manually entered BPM.
 - Per-pad progress refreshes with the 100 ms engine status poll. Pad settings take effect on the next trigger; an already-playing voice keeps its captured settings.
 - Original SAF audio is decoded again after app restart. Keep source files available. Audio copied in a bank archive is kept in app-private storage.
-- USB clock drift is not actively resampled yet. Ring overflow and underflow are counted and shown; long-duration full-duplex stability needs the documented hardware test.
+- A bounded adaptive input/output clock correction is visible with its ring fill. Its applied ppm is not a hardware clock measurement; ring underflow and overflow and long-duration stability still need the documented hardware test.
 - Bypass and panic mute are software controls. The app cannot pass audio through after Android, USB, power or app failure.
 - The app stops audio when it leaves the foreground. Bluetooth routes are excluded because their monitoring latency is unsuitable for live effects.
-- No physical hardware validation is recorded yet. See the [sampler guide](docs/sampler.md) for phase 2 limits and required device checks.
+- No physical hardware validation, measured round-trip latency or live-stability result is recorded yet. See the [hardware test plan](docs/hardware-test-plan.md).
 

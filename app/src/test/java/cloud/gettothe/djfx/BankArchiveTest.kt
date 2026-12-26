@@ -32,6 +32,8 @@ class BankArchiveTest {
                     chokeGroup = 4,
                     quantize = QuantizeDivision.SIXTEENTH,
                     routeThroughFx = true,
+                    pitchSemitones = -7,
+                    reverse = true,
                     sourceUri = "memory://pad-2",
                 ) else pad
             },
@@ -59,6 +61,8 @@ class BankArchiveTest {
         assertEquals(4, archivedPad.pad.chokeGroup)
         assertEquals(QuantizeDivision.SIXTEENTH, archivedPad.pad.quantize)
         assertTrue(archivedPad.pad.routeThroughFx)
+        assertEquals(-7, archivedPad.pad.pitchSemitones)
+        assertTrue(archivedPad.pad.reverse)
         assertArrayEquals(expectedAudio, requireNotNull(archivedPad.audioBytes))
         assertNull(imported.pads[1].audioBytes)
     }

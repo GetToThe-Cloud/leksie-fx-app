@@ -29,8 +29,10 @@
 
 - [x] Stable three-band isolator, confidence-aware live onset/tempo and beat-phase tracking, beat repeat divisions 1/1 through 1/16, and beat-aware buildup scheduling.
 - [x] Original procedural buildup layer with filtered noise, a rising tone and an accelerating snare-like roll; 1/2/4/8-bar macros.
-- [ ] Break FX modes and release FX (echo out, vinyl brake and backspin) with local-file behavior documented.
-- [ ] Editable combo presets and improved performance visualization.
+- [x] Break FX (echo, reverb, gate, stutter, roll and reverse roll) plus echo out, vinyl brake and backspin release controls on the live-input path.
+- [x] Editable combo FX presets and a beat-phase visualizer.
+- [x] Per-pad waveform/trim preview, semitone pitch, reverse and 2/4/8-pad slices backed by shared sample ownership.
+- [x] Local scenes restore BPM, FX, bank and pad settings; route profiles resolve by exact current device labels and require explicit Start.
 - [ ] Verify phase tracking and macro timing on the Galaxy Tab A9+ and record evidence in `test-results.md`.
 
 ## Milestone 4 — production hardening

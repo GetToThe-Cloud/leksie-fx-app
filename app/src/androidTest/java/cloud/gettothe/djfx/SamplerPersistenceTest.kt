@@ -31,6 +31,8 @@ class SamplerPersistenceTest {
                 trimEnd = 0.8f,
                 playbackMode = PadPlaybackMode.HOLD,
                 chokeGroup = 2,
+                pitchSemitones = 5,
+                reverse = true,
             ),
         )
         original.setDucking(enabled = true, depthDb = 9f, attackMs = 20f, releaseMs = 300f)
@@ -50,6 +52,8 @@ class SamplerPersistenceTest {
             assertEquals(0.8f, pad.trimEnd, 0.001f)
             assertEquals(PadPlaybackMode.HOLD, pad.playbackMode)
             assertEquals(2, pad.chokeGroup)
+            assertEquals(5, pad.pitchSemitones)
+            assertTrue(pad.reverse)
             assertTrue(state.duckingEnabled)
             assertEquals(9f, state.duckingDepthDb, 0.001f)
             assertEquals(20f, state.duckingAttackMs, 0.001f)

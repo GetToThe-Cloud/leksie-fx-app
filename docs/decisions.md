@@ -34,3 +34,12 @@
 - Pad progress is published as fixed atomic snapshots and sampled by Kotlin at 10 Hz; no callback JNI call, lock or allocation is added.
 - The approved BeatFlux visual identity now appears in the application label and performance header. The separate light theme, settings picker, production launcher artwork and animated splash remain later UI work and do not gate sampler audio behavior.
 
+## Phase 3 show and sampler additions
+
+- Break/release DSP is a separate fixed-storage stage on the live-input path before sample mixing. Its delay, history and loop rings are constructed with the engine; the Oboe callback only reads/writes those buffers and bounded control values. Sample pads stay on their independent dry/FX bus.
+- Stutter, roll and reverse roll use a bounded capture window, with tempo-derived sizes limited to the preallocated loop buffer. Echo out, brake and backspin use the delay/history rings and a short crossfade back to live input. These controls have not been physically auditioned on the target route.
+- Pad pitch is limited to ±12 semitones and uses a fixed ratio table in native code; reverse is captured when a voice starts. Gain/trim packing was rebalanced to leave bits for those fields while retaining practical gain and trim resolution.
+- Slices share one native `SampleBuffer` across pad slots and differ by trim range. URI decode and waveform peak-envelope generation stay on the IO dispatcher. No PCM copy or allocation is added to the callback.
+- Scene and preset metadata is stored in app-private SharedPreferences. A scene snapshots one bank's 16 pad assignments/settings and FX/BPM/levels; route profiles store input/output labels and USB flags because Android device IDs can change. Recall does not start the audio route.
+- Route profiles match the full displayed label plus USB classification. Missing matches surface a warning and leave route selection to the user.
+

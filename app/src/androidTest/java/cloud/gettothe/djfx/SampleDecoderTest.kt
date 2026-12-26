@@ -20,6 +20,8 @@ class SampleDecoderTest {
             val decoded = SampleDecoder(context).decode(Uri.fromFile(source))
             assertEquals(9_600, decoded.pcm48kStereo.size)
             assertTrue(decoded.pcm48kStereo.all { it.isFinite() && it in -1f..1f })
+            assertEquals(128, decoded.waveform.size)
+            assertTrue(decoded.waveform.all { it in 0f..1f })
         } finally {
             source.delete()
         }

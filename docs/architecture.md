@@ -7,19 +7,22 @@ Compose performance screen
   └─ JNI control/status calls
        └─ Oboe streams (shared, low-latency request, 48 kHz, stereo float)
             ├─ input callback → bounded SPSC stereo ring
-            └─ output callback → dry input → filter/echo wet mix → music-only duck envelope
-                            independent dry/FX sample buses → pad voices → sample level
+            └─ output callback → filter/echo → isolator → beat repeat → buildup → break/release
+                            live-only duck envelope + independent dry/FX sample buses
+                            → pad voices → sample level
                             → output level → peak limiter
   └─ fixed atomic pad progress snapshots → 100 ms status poll → Compose feedback
 ```
 
-The DSP core is independent of Android and has a CMake host test target. The output callback owns filter state, delay buffers and sample voices. Kotlin controls are atomic parameters or bounded commands. Audio file decoding and sample buffer allocation happen off the callback. A non-audio cleanup worker reclaims replaced sample buffers after the callback no longer references them. Up to eight voices are active and the oldest voice is stolen deterministically when full. Bank/page state and pad settings persist locally. Voices retain old sample buffers while a bank switch updates slots, so active playback can finish.
+The DSP core is independent of Android and has a CMake host test target. The output callback owns filter state, delay buffers, break/release history and sample voices. Kotlin controls are atomic parameters or bounded commands. Audio file decoding and sample buffer allocation happen off the callback. A non-audio cleanup worker reclaims replaced sample buffers after the callback no longer references them. Up to eight voices are active and the oldest voice is stolen deterministically when full. Bank/page state and pad settings persist locally. Voices retain old sample buffers while a bank switch updates slots, so active playback can finish.
 
-Per-pad gain, trim, fades, hold/toggle-loop, retrigger, choke, quantization and dry/FX routing are captured at trigger time. Sample progress is exposed through fixed atomic snapshots. Dry samples bypass the FX bus by default; optional FX-routed samples use a separate DSP instance. Optional ducking applies to live music only. Bank import validates a versioned offline ZIP and decodes each included sample in app-private staging storage before adding the bank.
+Per-pad gain, trim, fades, hold/toggle-loop, retrigger, choke, quantization, pitch, reverse and dry/FX routing are captured at trigger time. A 128-bin waveform envelope is generated after decode away from the callback. Multiple pad slots can reference one shared sample buffer; slices use independent trim ranges without copying PCM. Sample progress is exposed through fixed atomic snapshots. Dry samples bypass the FX bus by default; optional FX-routed samples use a separate DSP instance. Optional ducking applies to live music only. Bank import validates a versioned offline ZIP and decodes each included sample in app-private staging storage before adding the bank.
+
+Break FX and releases use fixed delay, history and loop arrays created with the native engine. The new stage affects live input only; it does not modify the sampler bus. User-editable combo presets and scenes are stored locally. Scenes retain a 16-pad settings snapshot and sample URI references, while route profiles store device labels/USB classification because Android IDs are transient. Route recall only selects matched devices; it never starts a stream.
 
 The first engine requests matching 48 kHz stereo float streams. It does not silently substitute a mismatched route or send live input to a tablet speaker. If the device rejects that configuration or a stream fails, the app reports the failure and requires an explicit restart. Android route changes are not reopened from an audio callback. Bluetooth routes are filtered out.
 
-The input and output streams use separate Oboe callbacks and a fixed stereo ring. Empty reads emit silence and increment the software ring-underflow counter; full writes drop excess input and increment the software overflow counter. This keeps callbacks bounded and avoids blocking. There is no adaptive sample-rate conversion yet, so the two-hour drift/stress test remains important. These counters do not claim to include every platform xrun.
+The input and output streams use separate Oboe callbacks and a fixed stereo ring. Empty reads emit silence and increment the software ring-underflow counter; full writes drop excess input and increment the software overflow counter. This keeps callbacks bounded and avoids blocking. A bounded adaptive input-consumption correction keeps ring fill near its target, but hardware clock offset and long-run stability remain unverified. These counters do not claim to include every platform xrun.
 
 The app stays in the foreground for performance. Leaving the foreground stops audio. Imported files are selected with the Storage Access Framework; no broad storage permission or internet permission is present. Persistent URI grants and labels are stored locally, and audio is decoded into app memory after launch. A missing URI leaves the pad marked as missing.
 
@@ -45,7 +48,9 @@ Beat repeat owns two preallocated two-second float rings. It records while disab
 
 The input callback only computes block RMS, applies an onset threshold with a refractory interval and writes frame numbers to a fixed SPSC event ring. Kotlin drains those events from its 100 ms status poll and performs interval, confidence, half/double-tempo and phase calculations away from the audio callback. Manual BPM remains available; text entry leaves phase unknown, while live TAP aligns phase to the input sample clock.
 
-Buildup macros wait for a known downbeat and run for 1, 2, 4 or 8 bars in 4/4. The native generator precomputes its sine table at construction, then creates filtered noise, a rising tone and an accelerating snare-like roll without allocating in the callback. Its intensity is capped at 0.7 in the controller. Macro progress is driven by the phase estimate polled every 100 ms, so physical start-time accuracy has not been measured. Break/release FX and editable combination presets remain open Phase 3 work.
+Buildup macros wait for a known downbeat and run for 1, 2, 4 or 8 bars in 4/4. The native generator precomputes its sine table at construction, then creates filtered noise, a rising tone and an accelerating snare-like roll without allocating in the callback. Its intensity is capped at 0.7 in the controller. Macro progress is driven by the phase estimate polled every 100 ms, so physical start-time accuracy has not been measured.
+
+Break FX provide echo, reverb, gate, stutter, roll and reverse roll on live input. Fixed rings and bounded tempo-derived loop lengths avoid work allocation in the callback. Echo out, vinyl brake and backspin blend through a short ramp and return toward live input. The sampler bus remains independent. Combo presets capture FX parameters. The beat-phase visualizer shows phase only when the tracker marks it known.
 
 
 ## Phase 4 clock drift and lifecycle hardening

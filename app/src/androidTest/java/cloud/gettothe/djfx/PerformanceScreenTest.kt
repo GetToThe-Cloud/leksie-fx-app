@@ -3,6 +3,7 @@ package cloud.gettothe.djfx
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,10 @@ class PerformanceScreenTest {
         composeRule.onNodeWithTag("stop-all-samples").assertIsDisplayed()
         composeRule.onNodeWithTag("start-live").assertIsDisplayed()
         composeRule.onNodeWithTag("fx-bypass").assertIsDisplayed()
+        composeRule.onNodeWithTag("beat-phase-visualizer").assertExists()
+        composeRule.onNodeWithTag("combo-save").assertExists()
+        composeRule.onNodeWithTag("scene-save").assertExists()
+        composeRule.onNodeWithTag("route-profile-save").assertExists()
     }
 
     @Test
@@ -77,6 +82,9 @@ class PerformanceScreenTest {
         composeRule.onNodeWithText("EDIT PAD 1").assertIsDisplayed()
         composeRule.onNodeWithText("TRIM START").assertIsDisplayed()
         composeRule.onNodeWithText("FADE OUT").assertIsDisplayed()
+        composeRule.onNodeWithText("PITCH").assertIsDisplayed()
+        composeRule.onNodeWithText("REVERSE").assertIsDisplayed()
+        composeRule.onNodeWithTag("slice-2").assertExists()
     }
 
     private fun assertTagDoesNotExist(testTag: String) {

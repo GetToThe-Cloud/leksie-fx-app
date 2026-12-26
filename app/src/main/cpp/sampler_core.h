@@ -32,6 +32,8 @@ struct PadConfig final {
     int chokeGroup = 0;
     int quantizeDivision = 0;
     bool routeThroughFx = false;
+    int pitchSemitones = 0;
+    bool reverse = false;
 };
 
 class SamplerCore final {
@@ -53,7 +55,7 @@ private:
     struct Voice final {
         SampleBuffer* sample = nullptr;
         std::size_t pad = 0;
-        std::size_t cursor = 0;
+        double cursorFrame = 0.0;
         std::size_t startFrame = 0;
         std::size_t endFrame = 0;
         std::size_t fadeInFrames = 0;
@@ -63,10 +65,12 @@ private:
         std::size_t releaseTotal = 0;
         std::size_t releaseRemaining = 0;
         float gain = 1.0f;
+        float playbackStep = 1.0f;
         PlaybackMode mode = PlaybackMode::OneShot;
         RetriggerPolicy retrigger = RetriggerPolicy::Restart;
         int chokeGroup = 0;
         bool routeThroughFx = false;
+        bool reverse = false;
         bool scheduled = false;
     };
 

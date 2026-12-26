@@ -39,6 +39,9 @@ internal data class PadInfo(
     val chokeGroup: Int = 0,
     val quantize: QuantizeDivision = QuantizeDivision.IMMEDIATE,
     val routeThroughFx: Boolean = false,
+    val pitchSemitones: Int = 0,
+    val reverse: Boolean = false,
+    val waveform: List<Float> = emptyList(),
 ) {
     val missingSource: Boolean get() = sourceUri != null && !loaded && !loading
 
@@ -51,6 +54,8 @@ internal data class PadInfo(
         fadeInMs = fadeInMs.coerceIn(0, 1_000),
         fadeOutMs = fadeOutMs.coerceIn(0, 1_000),
         chokeGroup = chokeGroup.coerceIn(0, 8),
+        pitchSemitones = pitchSemitones.coerceIn(-12, 12),
+        waveform = waveform.take(128).map { it.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f },
     ).let { safe ->
         if (safe.trimEnd <= safe.trimStart) safe.copy(trimEnd = (safe.trimStart + 0.01f).coerceAtMost(1f)) else safe
     }

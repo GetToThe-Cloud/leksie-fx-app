@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased — Phase 4 hardening
+## 0.4.0 — Break FX, sampler editing and show tools
 
-- Add bounded adaptive input/output clock drift correction with fractional stereo ring-buffer reads and visible applied correction diagnostics.
-- Harden USB route loss handling during startup and active playback, and serialize poller shutdown before native engine destruction.
-- Add accessible level-meter semantics and increase compact controls to 48 dp touch targets.
-- Add host tests for ring interpolation, occupancy convergence in both drift directions and correction bounds.
-- RX3 and UCA202 routing, physical latency, tablet accessibility and sustained hardware acceptance remain to be tested on the target setup.
+- Add live-input echo, reverb, gate, stutter, roll and reverse-roll break effects, plus echo out, vinyl brake and backspin releases.
+- Add editable combo presets, beat-phase visualization, saved performance scenes and route profiles that require an explicit Start.
+- Add a per-pad waveform preview, trim display, semitone pitch and reverse playback, plus 2/4/8-pad sample slicing with shared native sample ownership.
+- Add local codec, native DSP, persistence and Compose coverage for the new features.
+- Keep hardware routing, physical latency, accessibility and sustained stability acceptance open for the target tablet and interfaces.
 
 ## 0.3.0 — Phase 3 DSP preview
 
@@ -15,7 +15,7 @@
 - Add live PCM onset snapshots and a Kotlin tempo/phase tracker with confidence, manual override and half/double BPM correction.
 - Add phase-aware 1/2/4/8-bar buildup macros with original filtered noise, rising tone and accelerating snare-like roll.
 - Add native and Kotlin regression coverage for isolator reconstruction, repeat windows, buildup output, tempo and macro scheduling.
-- Break/release FX and editable combo presets remain open Phase 3 work; physical hardware and timing acceptance have not been run.
+- Physical hardware and timing acceptance have not been run.
 
 # Changelog
 

@@ -10,7 +10,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.nio.ByteOrder
 
-internal data class DecodedSample(val name: String, val pcm48kStereo: FloatArray)
+internal data class DecodedSample(val name: String, val pcm48kStereo: FloatArray, val waveform: List<Float>)
 
 internal class SampleDecoder(context: Context) {
     private val context = context.applicationContext
@@ -135,7 +135,7 @@ internal class SampleDecoder(context: Context) {
                     output[frame * 2 + channel] = (a + (b - a) * fraction).coerceIn(-1f, 1f)
                 }
             }
-            return DecodedSample(displayName(uri), output)
+            return DecodedSample(displayName(uri), output, waveformEnvelope(output))
         } finally {
             try {
                 codec?.stop()
@@ -156,10 +156,26 @@ internal class SampleDecoder(context: Context) {
         }
     }
 
+    private fun waveformEnvelope(pcm: FloatArray): List<Float> {
+        val frames = pcm.size / 2
+        val bins = minOf(waveformBinCount, frames)
+        if (bins <= 0) return emptyList()
+        return List(bins) { bin ->
+            val start = bin * frames / bins
+            val end = maxOf(start + 1, (bin + 1) * frames / bins)
+            var peak = 0f
+            for (frame in start until end) {
+                peak = maxOf(peak, kotlin.math.abs(pcm[frame * 2]), kotlin.math.abs(pcm[frame * 2 + 1]))
+            }
+            peak.coerceIn(0f, 1f)
+        }
+    }
+
     private companion object {
         const val targetSampleRate = 48_000
         const val maxDurationSeconds = 10
         const val maxDurationUs = 10_000_000L
         const val codecTimeoutUs = 10_000L
+        const val waveformBinCount = 128
     }
 }
