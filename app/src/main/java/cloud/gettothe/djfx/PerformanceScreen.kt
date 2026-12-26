@@ -56,7 +56,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onClick
@@ -349,7 +348,6 @@ private fun MeterBlock(label: String, peak: Float, rms: Float, active: Boolean) 
         Modifier.width(110.dp).testTag("${label.lowercase()}-meter").semantics {
             contentDescription = "$label audio meter"
             stateDescription = if (active) "Peak ${dbLabel(peak)} dBFS, RMS ${dbLabel(rms)} dBFS" else "Inactive"
-            progressBarRangeInfo = ProgressBarRangeInfo(peak.coerceIn(0f, 1f), 0f, 1f)
         },
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
