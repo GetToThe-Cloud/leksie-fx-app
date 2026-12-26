@@ -2,6 +2,7 @@
 #include "sampler_core.h"
 #include "three_band_isolator.h"
 #include "beat_repeat_core.h"
+#include "buildup_core.h"
 
 #include <oboe/Oboe.h>
 #include <jni.h>
@@ -105,6 +106,7 @@ public:
         ring_.reset();
         isolator_.reset();
         beatRepeat_.reset();
+        buildup_.reset();
         inputFrameClock_ = 0;
         publishedFrameClock_.store(0, std::memory_order_relaxed);
         onsetWrite_ = 0;
@@ -251,6 +253,10 @@ public:
         beatRepeat_.setParameters(enabled, divisionIndex);
     }
 
+    void setBuildup(bool enabled, float progress, float intensity) noexcept {
+        buildup_.setParameters(enabled, progress, intensity);
+    }
+
     void setSampleGain(float gain) noexcept {
         sampleGain_.store(std::isfinite(gain) ? std::clamp(gain, 0.0f, 1.0f) : 0.0f,
                           std::memory_order_relaxed);
@@ -358,7 +364,9 @@ public:
         dsp_.beginBlock();
         sampleDsp_.beginBlock();
         isolator_.beginBlock();
-        beatRepeat_.beginBlock(bpm_.load(std::memory_order_relaxed));
+        const int currentBpm = bpm_.load(std::memory_order_relaxed);
+        beatRepeat_.beginBlock(currentBpm);
+        buildup_.beginBlock(currentBpm);
         auto* output = static_cast<float*>(audioData);
         double sum = 0.0;
         double sampleSum = 0.0;
@@ -381,7 +389,8 @@ public:
             }
             const auto filtered = dsp_.process(inputLeft, inputRight);
             const auto isolated = isolator_.process(filtered.left, filtered.right);
-            const auto effected = beatRepeat_.process(isolated.left, isolated.right);
+            const auto repeated = beatRepeat_.process(isolated.left, isolated.right);
+            const auto effected = buildup_.process(repeated.left, repeated.right);
             float sampleDryLeft = 0.0f;
             float sampleDryRight = 0.0f;
             float sampleFxLeft = 0.0f;
@@ -531,6 +540,7 @@ private:
     djfx::DspCore sampleDsp_;
     djfx::ThreeBandIsolator isolator_{kSampleRate};
     djfx::BeatRepeatCore beatRepeat_{kSampleRate};
+    djfx::BuildupCore buildup_{kSampleRate};
     djfx::SamplerCore sampler_;
     std::atomic<int> state_{0};
     std::atomic<int> lastError_{0};
@@ -668,6 +678,14 @@ extern "C" JNIEXPORT void JNICALL
 Java_cloud_gettothe_djfx_NativeAudio_nativeSetBeatRepeat(JNIEnv*, jobject, jlong handle, jboolean enabled,
                                                           jint divisionIndex) {
     if (auto* engine = getEngine(handle)) engine->setBeatRepeat(enabled == JNI_TRUE, divisionIndex);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_cloud_gettothe_djfx_NativeAudio_nativeSetBuildup(JNIEnv*, jobject, jlong handle, jboolean enabled,
+                                                       jfloat progress, jfloat intensity) {
+    if (auto* engine = getEngine(handle)) {
+        engine->setBuildup(enabled == JNI_TRUE, progress, intensity);
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL
