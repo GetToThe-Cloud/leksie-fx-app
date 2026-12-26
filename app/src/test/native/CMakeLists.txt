@@ -8,6 +8,7 @@ add_executable(djfx_dsp_tests
     ../../main/cpp/sampler_core.cpp
     ../../main/cpp/three_band_isolator.cpp
     ../../main/cpp/beat_repeat_core.cpp
+    ../../main/cpp/buildup_core.cpp
 )
 target_compile_features(djfx_dsp_tests PRIVATE cxx_std_17)
 target_compile_options(djfx_dsp_tests PRIVATE -Wall -Wextra -Wpedantic)
