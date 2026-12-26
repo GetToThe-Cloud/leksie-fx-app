@@ -73,13 +73,15 @@ internal class BeatTracker(private val sampleRate: Int = 48_000) {
         val safe = bpm.coerceIn(40, 240)
         val old = manualBpm
         val oldAnchor = manualAnchorFrame
-        val oldPhase = if (preservePhase && old != null && oldAnchor != null) {
-            phaseFor(currentFrame, oldAnchor, old)
-        } else 0f
+        val oldPhase = when {
+            preservePhase && old != null && oldAnchor != null -> phaseFor(currentFrame, oldAnchor, old)
+            preservePhase && estimate.phaseKnown -> estimate.phase
+            else -> 0f
+        }
         manualBpm = safe
         manualAnchorFrame = when {
             alignAtCurrentFrame -> currentFrame
-            preservePhase && oldAnchor != null -> currentFrame - (oldPhase * beatFrames(safe)).toLong()
+            preservePhase && (oldAnchor != null || estimate.phaseKnown) -> currentFrame - (oldPhase * beatFrames(safe)).toLong()
             else -> null
         }
         val anchor = manualAnchorFrame
