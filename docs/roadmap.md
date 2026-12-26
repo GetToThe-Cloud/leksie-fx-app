@@ -22,7 +22,7 @@
 - [x] Choke groups, optional quantization and music-only ducking.
 - [x] Versioned offline bank import/export with archive validation and missing-file handling tests.
 - [x] Dedicated Sampler page with 4/8/16 pad layouts, paging, progress display and sample-only output mode.
-- [ ] Compose instrumentation smoke tests on the Android emulator (GitHub Actions run 51959078914 is still running).
+- [x] Compose instrumentation smoke tests on the Android API 35 x86_64 emulator (6 tests passed in [GitHub Actions run 51963615813](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813)).
 - [ ] Physical tablet, USB interface and mixer acceptance; follow `hardware-test-plan.md` and report in `test-results.md`.
 
 ## Milestone 3 — DJ performance DSP
