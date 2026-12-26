@@ -42,6 +42,7 @@ Native Android tablet-first landscape layout. Must remain usable at the actual A
 - Frequency area: LOW/MID/HIGH isolator, independent controls and band FX.
 - Performance area: beat divisions, quantize, roll/hold, release effects.
 - 4x4 pad grid: 16 pads per bank; visible labels, playing/loaded/empty/selected states, optional progress.
+- Two first-class, directly switchable performance pages: Full FX and Sampler. Full FX retains its compact pad area; Sampler is a dedicated fullscreen landscape dashboard with large pads, no FX clutter, and shared sample banks/audio state. See Sampler page requirements below.
 - Persistent PANIC / BYPASS and STOP ALL SAMPLES actions (separate). Make destructive edits require confirmation, but keep performance actions immediate.
 - Settings and sample editor use a separate modal/screen; performance mode prevents accidental assignment or settings changes.
 - No fake meters, fake BPM detection, fake latency display or decorative nonworking controls. Label unimplemented features as unavailable or omit them.
@@ -77,6 +78,16 @@ Later phases:
 - Release FX: echo out, vinyl brake, backspin, return to clean audio without clicks. Clearly state behavior with live input versus local file playback.
 - BPM detector from live PCM (onset/tempo estimation outside real-time callback), confidence, manual override and half/double BPM correction. BPM is not the same as beat phase; estimate phase separately, and make tap/phase alignment available. Quantize only when phase is known or manually aligned. Show confidence/unknown instead of inventing a BPM.
 - Buildup macros: 1/2/4/8 bars, increasing snare-roll rate and noise/riser, countdown to drop; beat-aware scheduling, arm and cancel, manual tempo; 4/4 default. User-configurable combo FX presets, safe intensity and duration.
+
+### Dedicated fullscreen Sampler page
+
+- Add a dedicated route/page named Sampler, alongside Full FX. On the 11-inch Galaxy Tab A9+, use nearly the full landscape screen for a 4x4 grid of 16 large pads per bank. Each pad has a large readable name, custom color, immediate active feedback and progress for longer samples. Fit all pads without scrolling. Keep navigation, bank switcher, sample master level and persistent STOP ALL clearly available. Do not copy any existing proprietary sampler design.
+- Allow quick layout selection between 4, 8 and 16 large visible pads; in 4/8-pad layouts show accessible page controls to reach all 16 slots in the same bank. Default to 16. Remember layout and bank selection. This is a presentation preference only; switching layouts must not delete or reassign pads.
+- Use explicit Full FX / Sampler navigation, not a settings-only toggle. Both screens use the same persistent sampler engine, sample banks and preferences. Switching screens or banks must not cut off playing samples or duplicate triggers; active voices continue until stopped, completed or choked.
+- In Sampler Mode with the RX3: UCA202 RCA OUT connects to RX3 AUX (or available LINE, never PHONO); no live capture stream, no microphone permission requirement, no input monitor or FX passthrough. Do not open an input stream unless the user explicitly selects Full FX or standalone test input. Screen navigation and audio routing are distinct: when a full-duplex FX session is active, viewing the sampler screen must not interrupt that session. Provide explicit, safe audio mode selection and clear status.
+- Performance controls: one tap triggers a pad; support multitouch and the configured hold/loop behavior. Long press opens pad editing only in edit mode, never during locked performance; accessible edit action for labels, colors, import, gain and play mode. Include optional immediate/quantized trigger status, visible sample output meter, STOP ALL, bank navigation and a clear output connection/error indicator.
+- Add an optional full-screen kiosk-like performance lock and keep-awake during active use. Keep the screen simple enough to operate while looking at the crowd, with no unnecessary miniature controls. No fake trigger states or nonworking controls.
+- Test on the A9+ landscape display: all 16 pads fully visible, easy hit targets, correct sample identity and bank navigation, 4/8/16 layouts preserve assignments, multiple simultaneous touches, navigation preserves playing samples and FX when applicable, sampler-only works without requesting RECORD_AUDIO, STOP ALL works even after bank/screen navigation, and disconnected USB never accidentally reroutes live performance audio to the tablet speaker.
 
 ### Jingles & sampler (first-class, not optional)
 - 16 pads per bank. Multiple banks with quick switching; default names Party, Après-ski, EDM, Custom (editable). Custom color, label, and audio import for each pad. Empty slots are valid; no copyrighted default music or copied Pioneer samples. Include only original/non-musical test SFX or user-provided assets when appropriate.
@@ -132,7 +143,7 @@ Inspect existing repository and environment. Document assumptions, architecture 
 Working USB device listing, stereo capture/playback, passthrough with safe controls, real meters, route error handling, manual BPM/tap, filter/echo, software bypass, simple local sample import and working 16-pad bank with one-shot/polyphony, stop-all and separate levels. Test mode without input. Diagnostics and user hardware instructions. CI APK available. Before advanced work, request the user to test on A9+ + UCA202 + DJM and capture diagnostic results. No physical test claims until tests run.
 
 ### Milestone 2 — full sampler
-Multiple banks, persistence, trim/fades, pad edit controls, loop/hold, choke, optional quantize and ducking, bank import/export. Tests for sample parsing, voice lifetime, persistence and missing/invalid files. APK.
+Dedicated fullscreen Sampler page with large pads, 4/8/16 display options and persistent shared engine state. Multiple banks, persistence, trim/fades, pad edit controls, loop/hold, choke, optional quantize and ducking, bank import/export. Tests for sample parsing, voice lifetime, persistence and missing/invalid files. APK.
 
 ### Milestone 3 — DJ performance DSP
 Frequency isolator, beat tracking/phase, beat repeat, build/break and release FX, tempo-aware macros, preset editor, polish. Verify algorithms with synthetic PCM and user recordings supplied for testing, not protected external tracks. APK.
@@ -155,7 +166,7 @@ After each milestone report:
 4. Clear Dutch APK installation and smoke-test steps for the user.
 5. Remaining limitations, choices made, and next milestone.
 
-Start now with repository inspection and Milestones 0–1. Deliver working code and tests, configure GitHub Actions, and obtain the first verified installable APK if the environment permits. Do not merely describe how to build it. If a hardware-dependent gate cannot be completed, deliver everything that can be built and tested independently, document the precise blocker, and ask the user for the smallest next test.
+Milestones 0–1 have already been started by the project owner. Inspect the current repository, branches, open work, changelog, and CI before doing anything; continue from existing implementation and do not reset, reinitialize, overwrite, or restart completed work. Integrate the dedicated Sampler page incrementally in Milestone 2 (or sooner if it does not disrupt ongoing Milestones 0–1). Deliver working code and tests, maintain GitHub Actions, and obtain the next verified installable APK if the environment permits. Do not merely describe how to build it. If a hardware-dependent gate cannot be completed, deliver everything that can be built and tested independently, document the precise blocker, and ask the user for the smallest next test.
 
 ## Reference documentation
 - Android native audio: https://developer.android.com/ndk/guides/audio
