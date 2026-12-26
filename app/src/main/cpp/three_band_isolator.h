@@ -9,12 +9,7 @@ struct StereoFrame;
 class ThreeBandIsolator final {
 public:
     explicit ThreeBandIsolator(int sampleRate) noexcept;
-    void setParameters(bool enabled, float lowGain, float midGain, float highGain) noexcept;
-    void beginBlock() noexcept;
-    StereoFrame process(float left, float right) noexcept;
-    void reset() noexcept;
 
-private:
     struct Biquad {
         float b0 = 0.0f;
         float b1 = 0.0f;
@@ -25,7 +20,12 @@ private:
         float z2 = 0.0f;
         float process(float input) noexcept;
     };
+    void setParameters(bool enabled, float lowGain, float midGain, float highGain) noexcept;
+    void beginBlock() noexcept;
+    StereoFrame process(float left, float right) noexcept;
+    void reset() noexcept;
 
+private:
     static Biquad lowPass(float sampleRate, float cutoff) noexcept;
     static Biquad highPass(float sampleRate, float cutoff) noexcept;
     int sampleRate_;
