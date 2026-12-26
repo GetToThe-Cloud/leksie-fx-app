@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onClick
@@ -133,7 +134,7 @@ internal fun PerformanceScreen(
                     PageButton("FULL FX", state.page == PerformancePage.FULL_FX, { onSetPage(PerformancePage.FULL_FX) }, Modifier.weight(1f))
                     PageButton("SAMPLER", state.page == PerformancePage.SAMPLER, { onSetPage(PerformancePage.SAMPLER) }, Modifier.weight(1f))
                     if (state.page == PerformancePage.SAMPLER && state.engineState != EngineState.RUNNING) {
-                        Button(onClick = onTestStart, modifier = Modifier.height(42.dp).testTag("sampler-start"),
+                        Button(onClick = onTestStart, modifier = Modifier.height(48.dp).testTag("sampler-start"),
                             colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Ink)) {
                             Text("START SAMPLER OUTPUT", fontWeight = FontWeight.Black)
                         }
@@ -223,7 +224,7 @@ internal fun PerformanceScreen(
 
 @Composable
 private fun PageButton(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(onClick = onClick, modifier = modifier.height(42.dp),
+    OutlinedButton(onClick = onClick, modifier = modifier.height(48.dp),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected) PanelRaised else Color.Transparent),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Teal else Color(0xFF44515E))) {
         Text(label, color = if (selected) Teal else TextMuted, fontWeight = FontWeight.Black)
@@ -305,11 +306,11 @@ private fun Header(
                     ) { Text(if (state.detectedBpm != null) "AUTO ${state.detectedBpm}" else "AUTO", color = if (state.manualTempo) TextMuted else Teal) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(onClick = { onScaleTempo(0.5f) }, modifier = Modifier.height(34.dp),
+                    OutlinedButton(onClick = { onScaleTempo(0.5f) }, modifier = Modifier.height(48.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
                         Text("½", color = TextMain, fontSize = 11.sp)
                     }
-                    OutlinedButton(onClick = { onScaleTempo(2f) }, modifier = Modifier.height(34.dp),
+                    OutlinedButton(onClick = { onScaleTempo(2f) }, modifier = Modifier.height(48.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
                         Text("2×", color = TextMain, fontSize = 11.sp)
                     }
@@ -344,7 +345,14 @@ private fun StatusChip(engineState: EngineState, testMode: Boolean) {
 
 @Composable
 private fun MeterBlock(label: String, peak: Float, rms: Float, active: Boolean) {
-    Column(Modifier.width(110.dp).testTag("${label.lowercase()}-meter"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(
+        Modifier.width(110.dp).testTag("${label.lowercase()}-meter").semantics {
+            contentDescription = "$label audio meter"
+            stateDescription = if (active) "Peak ${dbLabel(peak)} dBFS, RMS ${dbLabel(rms)} dBFS" else "Inactive"
+            progressBarRangeInfo = ProgressBarRangeInfo(peak.coerceIn(0f, 1f), 0f, 1f)
+        },
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
             Text(
@@ -406,7 +414,7 @@ private fun RoutePanel(
         if (diagnostics != null) {
             val input = if (state.testMode) "No live input" else "IN ${diagnostics.inputRate} Hz · ${diagnostics.inputChannels} ch · buffer ${diagnostics.inputBuffer}f"
             Text(
-                "$input   /   OUT ${diagnostics.outputRate} Hz · ${diagnostics.outputChannels} ch · buffer ${diagnostics.outputBuffer}f · burst ${diagnostics.outputBurst}f · API ${diagnostics.audioApi} · ring drop ${diagnostics.ringOverflowFrames}f / underflow ${diagnostics.ringUnderflowFrames}f",
+                "$input   /   OUT ${diagnostics.outputRate} Hz · ${diagnostics.outputChannels} ch · buffer ${diagnostics.outputBuffer}f · burst ${diagnostics.outputBurst}f · API ${diagnostics.audioApi} · ring drop ${diagnostics.ringOverflowFrames}f / underflow ${diagnostics.ringUnderflowFrames}f · drift trim ${diagnostics.driftCorrectionPpm} ppm · ring fill ${diagnostics.ringFillFrames}f",
                 color = TextMuted,
                 fontSize = 10.sp,
                 lineHeight = 14.sp,
@@ -428,7 +436,7 @@ private fun DevicePicker(
     Column(modifier) {
         Text(label, color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
                 Text(selected?.label ?: "NO DEVICE", color = if (selected == null) Red else TextMain, fontSize = 12.sp, maxLines = 1)
             }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -482,7 +490,7 @@ private fun FxPanel(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = { onSetIsolator(!state.isolatorEnabled, state.lowBandDb, state.midBandDb, state.highBandDb) },
-                modifier = Modifier.height(42.dp),
+                modifier = Modifier.height(48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.isolatorEnabled) PanelRaised else Color.Transparent),
             ) { Text(if (state.isolatorEnabled) "ISOLATOR ON" else "ISOLATOR OFF", color = if (state.isolatorEnabled) Amber else TextMuted) }
             BandFader("LOW", state.lowBandDb, Modifier.weight(1f)) {
@@ -501,7 +509,7 @@ private fun FxPanel(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(
                 onClick = { onSetBeatRepeat(!state.beatRepeatEnabled, state.beatRepeatDivision) },
-                modifier = Modifier.height(42.dp),
+                modifier = Modifier.height(48.dp),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.beatRepeatEnabled) PanelRaised else Color.Transparent),
             ) { Text(if (state.beatRepeatEnabled) "REPEAT ON" else "REPEAT OFF", color = if (state.beatRepeatEnabled) Amber else TextMuted) }
             listOf("1/1", "1/2", "1/4", "1/8", "1/16").forEachIndexed { index, label ->
@@ -524,12 +532,12 @@ private fun FxPanel(
                     onClick = { onArmBuildup(bars) },
                     enabled = state.phaseKnown && state.engineState == EngineState.RUNNING && !state.testMode && !state.bypassed &&
                         !state.buildupRunning && !state.buildupArmed,
-                    modifier = Modifier.height(42.dp),
+                    modifier = Modifier.height(48.dp),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.buildupBars == bars) PanelRaised else Color.Transparent),
                 ) { Text("ARM $bars BAR", color = if (state.buildupBars == bars) Amber else TextMain, fontSize = 10.sp) }
             }
             if (state.buildupArmed || state.buildupRunning) {
-                OutlinedButton(onClick = onCancelBuildup, modifier = Modifier.height(42.dp)) {
+                OutlinedButton(onClick = onCancelBuildup, modifier = Modifier.height(48.dp)) {
                     Text("CANCEL", color = Red, fontWeight = FontWeight.Bold)
                 }
             }
@@ -559,7 +567,7 @@ private fun BandFader(label: String, db: Float, modifier: Modifier = Modifier, o
             value = db.coerceIn(-24f, 6f),
             onValueChange = { onValue(it.coerceIn(-24f, 6f)) },
             valueRange = -24f..6f,
-            modifier = Modifier.height(44.dp),
+            modifier = Modifier.height(48.dp),
         )
     }
 }
@@ -568,7 +576,7 @@ private fun BandFader(label: String, db: Float, modifier: Modifier = Modifier, o
 private fun EffectButton(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.height(44.dp),
+        modifier = modifier.height(48.dp),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected) PanelRaised else Color.Transparent),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Amber else Color(0xFF44515E)),
     ) { Text(label, color = if (selected) Amber else TextMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
@@ -578,7 +586,7 @@ private fun EffectButton(label: String, selected: Boolean, onClick: () -> Unit, 
 private fun DivisionButton(label: String, selected: Boolean, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.height(40.dp),
+        modifier = Modifier.height(48.dp),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected) PanelRaised else Color.Transparent),
         border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) Amber else Color(0xFF44515E)),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
@@ -618,7 +626,7 @@ private fun SamplerPanel(
             Text("SELECTED ${selected?.name ?: "PAD"}", color = TextMuted, fontSize = 10.sp, maxLines = 1)
             OutlinedButton(
                 onClick = { onLoadSample(state.selectedPad) },
-                modifier = Modifier.height(42.dp).testTag("load-sample"),
+                modifier = Modifier.height(48.dp).testTag("load-sample"),
                 enabled = editMode,
             ) { Text(if (selected?.loaded == true) "REPLACE AUDIO" else "LOAD AUDIO", color = Teal, fontWeight = FontWeight.Bold) }
         }
@@ -657,11 +665,11 @@ private fun SamplerPage(
                     PageButton(item.name.uppercase(), item.id == state.activeBankId, { onSelectBank(item.id) })
                 }
             }
-            OutlinedButton(onClick = onCreateBank, modifier = Modifier.height(42.dp).testTag("add-bank")) { Text("+ BANK", color = Teal) }
-            OutlinedButton(onClick = onImportBank, modifier = Modifier.height(42.dp).testTag("import-bank")) { Text("IMPORT", color = TextMain) }
-            OutlinedButton(onClick = { bank?.let { onExportBank(it.id) } }, modifier = Modifier.height(42.dp).testTag("export-bank"), enabled = bank != null) { Text("EXPORT", color = TextMain) }
+            OutlinedButton(onClick = onCreateBank, modifier = Modifier.height(48.dp).testTag("add-bank")) { Text("+ BANK", color = Teal) }
+            OutlinedButton(onClick = onImportBank, modifier = Modifier.height(48.dp).testTag("import-bank")) { Text("IMPORT", color = TextMain) }
+            OutlinedButton(onClick = { bank?.let { onExportBank(it.id) } }, modifier = Modifier.height(48.dp).testTag("export-bank"), enabled = bank != null) { Text("EXPORT", color = TextMain) }
             Box {
-                OutlinedButton(onClick = { bankMenuExpanded = true }, modifier = Modifier.height(42.dp)) { Text("⋯", color = TextMain) }
+                OutlinedButton(onClick = { bankMenuExpanded = true }, modifier = Modifier.height(48.dp)) { Text("⋯", color = TextMain) }
                 DropdownMenu(expanded = bankMenuExpanded, onDismissRequest = { bankMenuExpanded = false }) {
                     DropdownMenuItem(text = { Text("Rename bank") }, onClick = { bankMenuExpanded = false; bank?.let(onRenameBank) })
                     DropdownMenuItem(text = { Text("Delete bank") }, onClick = { bankMenuExpanded = false; bank?.let(onDeleteBank) }, enabled = state.banks.size > 1)
@@ -676,24 +684,24 @@ private fun SamplerPage(
             }
             if (pageCount > 1) {
                 OutlinedButton(onClick = { onSetPadPage(state.padPage - 1) }, enabled = state.padPage > 0,
-                    modifier = Modifier.height(40.dp).testTag("pad-page-prev")) { Text("‹") }
+                    modifier = Modifier.height(48.dp).testTag("pad-page-prev")) { Text("‹") }
                 Text("${state.padPage + 1} / $pageCount", color = TextMuted, fontSize = 11.sp)
                 OutlinedButton(onClick = { onSetPadPage(state.padPage + 1) }, enabled = state.padPage < pageCount - 1,
-                    modifier = Modifier.height(40.dp).testTag("pad-page-next")) { Text("›") }
+                    modifier = Modifier.height(48.dp).testTag("pad-page-next")) { Text("›") }
             }
             Spacer(Modifier.weight(1f))
-            OutlinedButton(onClick = { onSetEditMode(!state.editMode) }, modifier = Modifier.height(40.dp).testTag("edit-mode"),
+            OutlinedButton(onClick = { onSetEditMode(!state.editMode) }, modifier = Modifier.height(48.dp).testTag("edit-mode"),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.editMode) Amber.copy(alpha = 0.18f) else Color.Transparent)) {
                 Text(if (state.editMode) "EDIT MODE ON" else "EDIT MODE", color = if (state.editMode) Amber else TextMain)
             }
             OutlinedButton(onClick = { onEditPad(state.selectedPad) }, enabled = state.editMode,
-                modifier = Modifier.height(40.dp).testTag("edit-pad")) { Text("EDIT PAD", color = Teal) }
+                modifier = Modifier.height(48.dp).testTag("edit-pad")) { Text("EDIT PAD", color = Teal) }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LabeledSlider("SAMPLE MASTER", state.sampleGain, "${(state.sampleGain * 100).roundToInt()}%", onSampleGain, Modifier.weight(1.25f))
             MeterBlock("SAMPLES", state.samplePeak, state.sampleRms, state.engineState == EngineState.RUNNING)
             OutlinedButton(onClick = { onDucking(!state.duckingEnabled, state.duckingDepthDb, state.duckingAttackMs, state.duckingReleaseMs) },
-                modifier = Modifier.height(42.dp).testTag("music-duck"),
+                modifier = Modifier.height(48.dp).testTag("music-duck"),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.duckingEnabled) PanelRaised else Color.Transparent)) {
                 Text(if (state.duckingEnabled) "DUCK −${state.duckingDepthDb.roundToInt()} dB" else "DUCK OFF", color = if (state.duckingEnabled) Amber else TextMuted)
             }
@@ -701,7 +709,7 @@ private fun SamplerPage(
                 Column(Modifier.width(155.dp)) {
                     Text("MUSIC DUCK DEPTH", color = TextMuted, fontSize = 9.sp)
                     Slider(state.duckingDepthDb / 18f, { onDucking(true, it * 18f, state.duckingAttackMs, state.duckingReleaseMs) },
-                        modifier = Modifier.height(40.dp))
+                        modifier = Modifier.height(48.dp))
                 }
             }
         }
@@ -897,7 +905,7 @@ private fun <T> EnumPicker(label: String, selected: String, options: List<T>, ti
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = TextMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
         Box {
-            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.height(40.dp)) { Text(selected, color = TextMain) }
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.height(48.dp)) { Text(selected, color = TextMain) }
             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 options.forEach { option -> DropdownMenuItem(text = { Text(title(option)) }, onClick = { expanded = false; onSelected(option) }) }
             }
