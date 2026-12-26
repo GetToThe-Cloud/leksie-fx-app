@@ -8,6 +8,7 @@ add_library(djfx_audio SHARED
     dsp_core.cpp
     three_band_isolator.cpp
     beat_repeat_core.cpp
+    buildup_core.cpp
     sampler_core.cpp
 )
 target_compile_features(djfx_audio PRIVATE cxx_std_17)
