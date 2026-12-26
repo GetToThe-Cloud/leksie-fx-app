@@ -1,6 +1,7 @@
 #include "../../main/cpp/dsp_core.h"
 #include "../../main/cpp/three_band_isolator.h"
 #include "../../main/cpp/beat_repeat_core.h"
+#include "../../main/cpp/buildup_core.h"
 #include "../../main/cpp/sampler_core.h"
 
 #include <algorithm>
@@ -340,6 +341,27 @@ void testBeatRepeatCapturesAndLoopsMusicalWindow() {
     require(std::abs(dry - 0.1f) < 1e-4f, "disabling repeat returns smoothly to live input");
 }
 
+void testBuildupGeneratesBoundedOriginalEffects() {
+    djfx::BuildupCore buildup(48000);
+    buildup.setParameters(false, 1.0f, 0.75f);
+    buildup.beginBlock(120);
+    const auto dry = buildup.process(0.1f, -0.1f);
+    require(std::abs(dry.left - 0.1f) < 1e-5f, "inactive buildup stays dry");
+
+    buildup.setParameters(true, 1.0f, 0.75f);
+    buildup.beginBlock(120);
+    float peak = 0.0f;
+    float energy = 0.0f;
+    for (int frame = 0; frame < 12000; ++frame) {
+        const auto output = buildup.process(0.0f, 0.0f);
+        require(std::isfinite(output.left) && std::isfinite(output.right), "buildup output remains finite");
+        peak = std::max(peak, std::max(std::abs(output.left), std::abs(output.right)));
+        energy += output.left * output.left + output.right * output.right;
+    }
+    require(energy > 0.1f, "buildup synthesizes noise, riser and roll energy");
+    require(peak <= 0.999f, "buildup output stays under the limiter ceiling");
+}
+
 }
 
 int main() {
@@ -357,7 +379,8 @@ int main() {
     testPadProgressTracksTheNewestVoice();
     testIsolatorNeutralReconstructionAndCut();
     testBeatRepeatCapturesAndLoopsMusicalWindow();
-    std::cout << "14 native DSP and sampler checks passed\n";
+    testBuildupGeneratesBoundedOriginalEffects();
+    std::cout << "15 native DSP and sampler checks passed\n";
     return 0;
 }
 
