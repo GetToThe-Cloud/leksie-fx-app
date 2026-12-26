@@ -113,6 +113,10 @@ internal data class PerformanceState(
     val highBandDb: Float = 0f,
     val beatRepeatEnabled: Boolean = false,
     val beatRepeatDivision: Int = 2,
+    val buildupArmed: Boolean = false,
+    val buildupRunning: Boolean = false,
+    val buildupBars: Int = 4,
+    val buildupProgress: Float = 0f,
     val bypassed: Boolean = true,
     val panicMuted: Boolean = false,
 )
@@ -131,6 +135,8 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     private val bankLoadGeneration = AtomicInteger(0)
     private val routeErrorQueued = AtomicBoolean(false)
     private val beatTracker = BeatTracker()
+    private val buildupScheduler = BuildupMacroScheduler()
+    private val macroLock = Any()
     private val storedSampler = loadStoredSampler()
     private val initialBanks = markActiveBankLoading(storedSampler.banks, storedSampler.activeBankId)
     private val _state = MutableStateFlow(
@@ -246,6 +252,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                 _state.value.bypassed,
             )
             syncPhase3(_state.value)
+            syncBuildup(_state.value)
             val result = NativeAudio.nativeStart(nativeHandle, inputDeviceId, outputDeviceId)
             if (token != generation.get()) {
                 NativeAudio.nativeStop(nativeHandle)
@@ -333,9 +340,32 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         syncPhase3(_state.value)
     }
 
+    fun armBuildup(bars: Int) {
+        synchronized(macroLock) {
+            val current = _state.value
+            val macro = buildupScheduler.arm(bars, current.phaseKnown, current.beatPhase)
+            _state.update {
+                it.copy(buildupArmed = macro.armed, buildupRunning = macro.running,
+                    buildupBars = macro.bars, buildupProgress = macro.progress)
+            }
+            syncBuildup(_state.value)
+        }
+    }
+
+    fun cancelBuildup() {
+        synchronized(macroLock) {
+            val macro = buildupScheduler.cancel()
+            _state.update { it.copy(buildupArmed = macro.armed, buildupRunning = macro.running, buildupProgress = 0f) }
+            syncBuildup(_state.value)
+        }
+    }
+
     fun toggleBypass() {
         _state.update { it.copy(bypassed = !it.bypassed) }
-        syncFx(_state.value)
+        val current = _state.value
+        syncFx(current)
+        syncPhase3(current)
+        syncBuildup(current)
     }
 
     fun togglePanicMute() {
@@ -775,12 +805,17 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         fun linearGain(db: Float): Float = Math.pow(10.0, db.coerceIn(-24f, 6f) / 20.0).toFloat()
         NativeAudio.nativeSetIsolator(
             nativeHandle,
-            current.isolatorEnabled,
+            current.isolatorEnabled && !current.bypassed,
             linearGain(current.lowBandDb),
             linearGain(current.midBandDb),
             linearGain(current.highBandDb),
         )
-        NativeAudio.nativeSetBeatRepeat(nativeHandle, current.beatRepeatEnabled, current.beatRepeatDivision)
+        NativeAudio.nativeSetBeatRepeat(nativeHandle, current.beatRepeatEnabled && !current.bypassed, current.beatRepeatDivision)
+    }
+
+    private fun syncBuildup(current: PerformanceState) {
+        NativeAudio.nativeSetBuildup(nativeHandle, current.buildupRunning && !current.bypassed,
+            current.buildupProgress, 0.7f)
     }
 
     private fun delayMs(current: PerformanceState): Float =
@@ -829,7 +864,15 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
             val detected = observation.detectedBpm
             val automaticBpm = observation.bpm?.takeIf { !observation.manual && observation.confidence >= 0.55f }
             val effectiveBpm = if (!current.manualTempo && automaticBpm != null) automaticBpm else current.bpm
-            if (effectiveBpm != current.bpm) NativeAudio.nativeSetBpm(nativeHandle, effectiveBpm)
+            if (effectiveBpm != current.bpm) {
+                NativeAudio.nativeSetBpm(nativeHandle, effectiveBpm)
+                syncFx(current.copy(bpm = effectiveBpm))
+            }
+            val macro = synchronized(macroLock) {
+                val next = buildupScheduler.update(observation.phaseKnown, observation.phase)
+                NativeAudio.nativeSetBuildup(nativeHandle, next.running && !current.bypassed, next.progress, 0.7f)
+                next
+            }
             val diagnostics = StreamDiagnostics(
                 inputRate = values.getOrElse(1) { 0 },
                 outputRate = values.getOrElse(2) { 0 },
@@ -860,6 +903,10 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                     beatConfidence = observation.confidence,
                     beatPhase = observation.phase,
                     phaseKnown = observation.phaseKnown,
+                    buildupArmed = macro.armed,
+                    buildupRunning = macro.running,
+                    buildupBars = macro.bars,
+                    buildupProgress = macro.progress,
                     padProgress = (0 until 16).map { padProgress.getOrElse(it) { -1f } },
                 )
             }
