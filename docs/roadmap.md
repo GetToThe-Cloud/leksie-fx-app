@@ -27,8 +27,11 @@
 
 ## Milestone 3 — DJ performance DSP
 
-- [ ] Stable three-band isolator, beat/phase tracking with confidence, beat repeat and macro scheduling.
-- [ ] Original build/break/release FX, editable combo presets and improved performance visualization.
+- [x] Stable three-band isolator, confidence-aware live onset/tempo and beat-phase tracking, beat repeat divisions 1/1 through 1/16, and beat-aware buildup scheduling.
+- [x] Original procedural buildup layer with filtered noise, a rising tone and an accelerating snare-like roll; 1/2/4/8-bar macros.
+- [ ] Break FX modes and release FX (echo out, vinyl brake and backspin) with local-file behavior documented.
+- [ ] Editable combo presets and improved performance visualization.
+- [ ] Verify phase tracking and macro timing on the Galaxy Tab A9+ and record evidence in `test-results.md`.
 
 ## Milestone 4 — production hardening
 
