@@ -4,13 +4,13 @@
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| Kotlin JVM tests | Passed | `testDebugUnitTest` in [GitHub Actions run 51959078914](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51959078914) |
-| Android lint and debug APK | Passed; ARM64 and x86_64 APKs built | `lintDebug` and `assembleDebug` in [GitHub Actions run 51959078914](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51959078914) |
-| Native DSP host tests | Passed (1 CTest executable, 0 failures) | `ctest --output-on-failure` in [GitHub Actions run 51959078914](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51959078914) |
-| Installable debug APK artifact | Produced; 18,988,897-byte artifact | [BeatFlux-v0.2.0-d66672d-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51959078914/artifacts/17916273267) |
-| Compose instrumentation smoke | Running; result not yet recorded | Manual emulator job in [GitHub Actions run 51959078914](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51959078914) |
+| Kotlin JVM tests | Passed | `testDebugUnitTest` in [GitHub Actions run 51963615813](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813) |
+| Android lint and debug APK | Passed; ARM64 and x86_64 APKs built | `lintDebug` and `assembleDebug` in [GitHub Actions run 51963615813](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813) |
+| Native DSP host tests | Passed (1 CTest executable, 0 failures) | `ctest --output-on-failure` in [GitHub Actions run 51963615813](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813) |
+| Compose instrumentation smoke | Passed (6 tests) on Android API 35 x86_64 emulator with software acceleration | Manual emulator job in [GitHub Actions run 51963615813](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813) |
+| Installable debug APK artifact | Produced; 18,988,899-byte artifact | [BeatFlux-v0.2.0-c1004fc-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/51963615813/artifacts/17918625064) |
 
-The run also uploaded the Android test reports as artifact `android-test-reports-d66672d87670dff6217d16974fe30ee282259a41` (ID `17916457349`).
+The run also uploaded the Android test reports as artifact `android-test-reports-c1004fc9078fca9b4bfabb74dbb421bde684ba21` (ID `17917794123`).
 
 ## Physical hardware
 
