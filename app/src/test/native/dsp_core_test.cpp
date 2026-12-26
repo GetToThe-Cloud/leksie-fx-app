@@ -1,4 +1,6 @@
 #include "../../main/cpp/dsp_core.h"
+#include "../../main/cpp/three_band_isolator.h"
+#include "../../main/cpp/beat_repeat_core.h"
 #include "../../main/cpp/sampler_core.h"
 
 #include <algorithm>
@@ -290,6 +292,54 @@ void testPadProgressTracksTheNewestVoice() {
     sampler.renderFrame(left, right, fxLeft, fxRight);
     require(sampler.progress(0) < 0.0f, "finished one-shot clears its progress state");
 }
+void testIsolatorNeutralReconstructionAndCut() {
+    djfx::ThreeBandIsolator isolator(48000);
+    isolator.setParameters(false, 0.0f, 1.9952623f, 0.0f);
+    isolator.beginBlock();
+    for (int frame = 0; frame < 4096; ++frame) {
+        const float left = 0.2f * std::sin(0.013f * static_cast<float>(frame)) +
+                           0.1f * std::sin(0.19f * static_cast<float>(frame));
+        const float right = -0.15f * std::sin(0.021f * static_cast<float>(frame));
+        const auto output = isolator.process(left, right);
+        require(std::abs(output.left - left) < 1e-5f, "neutral isolator reconstructs the left input");
+        require(std::abs(output.right - right) < 1e-5f, "neutral isolator reconstructs the right input");
+    }
+    isolator.reset();
+    isolator.setParameters(true, 0.0f, 1.0f, 1.0f);
+    isolator.beginBlock();
+    float peak = 0.0f;
+    for (int frame = 0; frame < 12000; ++frame) {
+        const float low = 0.2f * std::sin(2.0f * 3.14159265f * 100.0f * frame / 48000.0f);
+        const auto output = isolator.process(low, low);
+        if (frame > 3000) peak = std::max(peak, std::abs(output.left));
+        require(std::isfinite(output.left), "isolator output stays finite");
+    }
+    require(peak < 0.01f, "low-band cut suppresses a low-frequency tone");
+}
+
+void testBeatRepeatCapturesAndLoopsMusicalWindow() {
+    constexpr int sampleRate = 8000;
+    djfx::BeatRepeatCore repeat(sampleRate);
+    for (int frame = 0; frame < 1000; ++frame) {
+        const float input = static_cast<float>(frame % 251) * 0.0005f;
+        repeat.process(input, -input);
+    }
+    repeat.setParameters(true, 4);
+    repeat.beginBlock(120);
+    std::array<float, 1000> captured{};
+    for (auto& sample : captured) sample = repeat.process(0.0f, 0.0f).left;
+    for (int frame = 600; frame < 1000 - 250; ++frame) {
+        require(std::abs(captured[static_cast<std::size_t>(frame)] -
+                         captured[static_cast<std::size_t>(frame + 250)]) < 1e-5f,
+                "1/16 beat repeat loops its captured musical window");
+    }
+    repeat.setParameters(false, 4);
+    repeat.beginBlock(120);
+    float dry = 0.0f;
+    for (int frame = 0; frame < 1024; ++frame) dry = repeat.process(0.1f, -0.1f).left;
+    require(std::abs(dry - 0.1f) < 1e-4f, "disabling repeat returns smoothly to live input");
+}
+
 }
 
 int main() {
@@ -305,7 +355,9 @@ int main() {
     testRetriggerPoliciesAndChoke();
     testQuantizeAndFxBus();
     testPadProgressTracksTheNewestVoice();
-    std::cout << "12 native DSP and sampler checks passed\n";
+    testIsolatorNeutralReconstructionAndCut();
+    testBeatRepeatCapturesAndLoopsMusicalWindow();
+    std::cout << "14 native DSP and sampler checks passed\n";
     return 0;
 }
 
