@@ -269,6 +269,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     }
 
     fun stop() {
+        cancelBuildup()
         generation.incrementAndGet()
         commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
         audioManager.abandonAudioFocusRequest(focusRequest)
@@ -276,6 +277,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     }
 
     private fun stopWithMessage(message: String) {
+        cancelBuildup()
         generation.incrementAndGet()
         commandExecutor.execute { NativeAudio.nativeStop(nativeHandle) }
         audioManager.abandonAudioFocusRequest(focusRequest)
