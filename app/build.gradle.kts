@@ -21,7 +21,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                cppFlags = "-std=c++17 -fno-exceptions -fno-rtti"
+                cppFlags.addAll(listOf("-std=c++17", "-fno-exceptions", "-fno-rtti"))
             }
         }
     }
