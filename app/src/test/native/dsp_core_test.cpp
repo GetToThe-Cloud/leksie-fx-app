@@ -117,13 +117,13 @@ void testRapidRestartDoesNotStack() {
         sampler.configure(0, djfx::PadConfig{});
         for (int tap = 0; tap < 5; ++tap) {
             require(sampler.trigger(0, 120), "rapid one-shot retrigger is accepted");
+            require(sample.activeVoices.load() == 1U, "each restart owns exactly one active sample voice");
             float left = 0.0f, right = 0.0f, fxLeft = 0.0f, fxRight = 0.0f;
             sampler.renderFrame(left, right, fxLeft, fxRight);
             require(std::abs(left - 1.0f) < 1e-5f, "every restart begins at the configured sample start");
             require(sampler.activeVoiceCount() == 1U, "restart never stacks voices for the same pad");
             for (int frame = 1; frame < intervalMs * 48; ++frame) sampler.renderFrame(left, right, fxLeft, fxRight);
         }
-        require(sample.activeVoices.load() == 1U, "rapid restart keeps one sample ownership reference");
         sampler.stopAll();
         float left = 0.0f, right = 0.0f, fxLeft = 0.0f, fxRight = 0.0f;
         for (int frame = 0; frame < 64; ++frame) sampler.renderFrame(left, right, fxLeft, fxRight);
