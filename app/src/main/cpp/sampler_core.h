@@ -11,7 +11,7 @@ constexpr std::size_t kSamplerPadCount = 16;
 constexpr std::size_t kSamplerVoiceCount = 8;
 constexpr int kSamplerSampleRate = 48000;
 
-struct SampleBuffer final {
+struct SampleBuffer {
     const float* samples = nullptr;
     std::size_t frameCount = 0;
     std::atomic<std::uint32_t> activeVoices{0};
