@@ -495,7 +495,7 @@ private fun FxPanel(
                 onSetIsolator(state.isolatorEnabled, state.lowBandDb, state.midBandDb, it)
             }
         }
-        Text("Neutral gain reconstructs the input; boost is capped at +6 dB per band.", color = TextMuted, fontSize = 10.sp)
+        Text("0 dB keeps the magnitude response flat; boost is capped at +6 dB per band.", color = TextMuted, fontSize = 10.sp)
     }
     PanelCard("BEAT REPEAT", "Captures a recent beat window and loops it at the manual or detected tempo") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
