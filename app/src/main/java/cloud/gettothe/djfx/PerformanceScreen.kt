@@ -170,7 +170,7 @@ internal fun PerformanceScreen(
                                 }
                             } else {
                                 RoutePanel(state, onSelectInput, onSelectOutput, onLiveStart, onTestStart, onStop)
-                                FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain)
+                                FxPanel(state, onEffect, onWet, onCutoff, onDelayBeats, onOutputGain, onSetIsolator, onSetBeatRepeat)
                                 SamplerPanel(
                                     modifier = Modifier.fillMaxWidth(), state = state,
                                     onSampleGain = onSampleGain, onSelectPad = onSelectPad,
@@ -416,6 +416,8 @@ private fun FxPanel(
     onCutoff: (Float) -> Unit,
     onDelayBeats: (Float) -> Unit,
     onOutputGain: (Float) -> Unit,
+    onSetIsolator: (Boolean, Float, Float, Float) -> Unit,
+    onSetBeatRepeat: (Boolean, Int) -> Unit,
 ) {
     PanelCard("FX PROCESSOR", "One-pole filter and bounded stereo echo") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -437,6 +439,61 @@ private fun FxPanel(
         }
         LabeledSlider("OUTPUT LEVEL", state.outputGain, "${(state.outputGain * 100).roundToInt()}%", onOutputGain, Modifier.fillMaxWidth())
         Text("Limiter ceiling: −0.01 dBFS · no hardware fail-through", color = TextMuted, fontSize = 10.sp)
+    }
+    PanelCard("THREE-BAND ISOLATOR", "Stable 250 Hz / 2.5 kHz crossover · smoothed −24 to +6 dB") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(
+                onClick = { onSetIsolator(!state.isolatorEnabled, state.lowBandDb, state.midBandDb, state.highBandDb) },
+                modifier = Modifier.height(42.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.isolatorEnabled) PanelRaised else Color.Transparent),
+            ) { Text(if (state.isolatorEnabled) "ISOLATOR ON" else "ISOLATOR OFF", color = if (state.isolatorEnabled) Amber else TextMuted) }
+            BandFader("LOW", state.lowBandDb, Modifier.weight(1f)) {
+                onSetIsolator(state.isolatorEnabled, it, state.midBandDb, state.highBandDb)
+            }
+            BandFader("MID", state.midBandDb, Modifier.weight(1f)) {
+                onSetIsolator(state.isolatorEnabled, state.lowBandDb, it, state.highBandDb)
+            }
+            BandFader("HIGH", state.highBandDb, Modifier.weight(1f)) {
+                onSetIsolator(state.isolatorEnabled, state.lowBandDb, state.midBandDb, it)
+            }
+        }
+        Text("Neutral gain reconstructs the input; boost is capped at +6 dB per band.", color = TextMuted, fontSize = 10.sp)
+    }
+    PanelCard("BEAT REPEAT", "Captures a recent beat window and loops it at the manual or detected tempo") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(
+                onClick = { onSetBeatRepeat(!state.beatRepeatEnabled, state.beatRepeatDivision) },
+                modifier = Modifier.height(42.dp),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.beatRepeatEnabled) PanelRaised else Color.Transparent),
+            ) { Text(if (state.beatRepeatEnabled) "REPEAT ON" else "REPEAT OFF", color = if (state.beatRepeatEnabled) Amber else TextMuted) }
+            listOf("1/1", "1/2", "1/4", "1/8", "1/16").forEachIndexed { index, label ->
+                DivisionButton(label, state.beatRepeatDivision == index, {
+                    onSetBeatRepeat(state.beatRepeatEnabled, index)
+                })
+            }
+        }
+        val beatText = if (state.phaseKnown) {
+            "Beat phase \${(state.beatPhase * 100f).roundToInt()}% · confidence \${(state.beatConfidence * 100f).roundToInt()}%"
+        } else {
+            "Beat phase unknown · align with TAP before phase-aware scheduling"
+        }
+        Text(beatText, color = if (state.phaseKnown) Teal else TextMuted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun BandFader(label: String, db: Float, modifier: Modifier = Modifier, onValue: (Float) -> Unit) {
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, color = TextMuted, fontSize = 10.sp, letterSpacing = 1.sp)
+            Text("\${db.roundToInt()} dB", color = TextMain, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = db.coerceIn(-24f, 6f),
+            onValueChange = { onValue(it.coerceIn(-24f, 6f)) },
+            valueRange = -24f..6f,
+            modifier = Modifier.height(44.dp),
+        )
     }
 }
 
