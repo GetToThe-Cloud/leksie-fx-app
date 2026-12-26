@@ -11,6 +11,7 @@ internal data class BeatEstimate(
     val phase: Float = 0f,
     val phaseKnown: Boolean = false,
     val manual: Boolean = false,
+    val detectedBpm: Int? = null,
 )
 
 internal class BeatTracker(private val sampleRate: Int = 48_000) {
@@ -60,9 +61,10 @@ internal class BeatTracker(private val sampleRate: Int = 48_000) {
         val manual = manualBpm
         estimate = if (manual != null) {
             val anchor = manualAnchorFrame
-            if (anchor == null) BeatEstimate(manual, 1f, 0f, false, true)
+            val manualEstimate = if (anchor == null) BeatEstimate(manual, 1f, 0f, false, true)
             else BeatEstimate(manual, 1f, phaseFor(currentFrame, anchor, manual), true, true)
-        } else detected
+            manualEstimate.copy(detectedBpm = detected.bpm)
+        } else detected.copy(detectedBpm = detected.bpm)
         return estimate
     }
 
@@ -81,8 +83,9 @@ internal class BeatTracker(private val sampleRate: Int = 48_000) {
             else -> null
         }
         val anchor = manualAnchorFrame
-        estimate = if (anchor == null) BeatEstimate(safe, 1f, 0f, false, true)
-        else BeatEstimate(safe, 1f, phaseFor(currentFrame, anchor, safe), true, true)
+        estimate = (if (anchor == null) BeatEstimate(safe, 1f, 0f, false, true)
+        else BeatEstimate(safe, 1f, phaseFor(currentFrame, anchor, safe), true, true))
+            .copy(detectedBpm = detect().bpm)
         return estimate
     }
 
