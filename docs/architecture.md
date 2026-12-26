@@ -46,3 +46,12 @@ Beat repeat owns two preallocated two-second float rings. It records while disab
 The input callback only computes block RMS, applies an onset threshold with a refractory interval and writes frame numbers to a fixed SPSC event ring. Kotlin drains those events from its 100 ms status poll and performs interval, confidence, half/double-tempo and phase calculations away from the audio callback. Manual BPM remains available; text entry leaves phase unknown, while live TAP aligns phase to the input sample clock.
 
 Buildup macros wait for a known downbeat and run for 1, 2, 4 or 8 bars in 4/4. The native generator precomputes its sine table at construction, then creates filtered noise, a rising tone and an accelerating snare-like roll without allocating in the callback. Its intensity is capped at 0.7 in the controller. Macro progress is driven by the phase estimate polled every 100 ms, so physical start-time accuracy has not been measured. Break/release FX and editable combination presets remain open Phase 3 work.
+
+
+## Phase 4 clock drift and lifecycle hardening
+
+Independent USB input and output clocks can differ even when both Oboe streams negotiate 48 kHz. The live input ring now feeds a preallocated stereo linear interpolator on the output callback. A proportional-integral occupancy controller targets 512 queued input frames and adjusts the input-frame step within ±0.5%; its output is smoothed and the current correction and ring fill are visible in diagnostics. The reported ppm value is the app's applied correction, not a measured hardware clock offset. Startup transients and underflows remain observable in counters.
+
+The ring remains single-producer/single-consumer. Input owns writes; output owns the fractional read position and publishes the integer consumed position atomically. The callback performs only fixed-array sample reads, interpolation, bounded arithmetic and atomic loads/stores. It does not allocate, lock, perform I/O or call JNI. The host test simulates positive and negative 1500 ppm source offsets and checks occupancy and ratio bounds; that does not establish physical latency or hardware stability.
+
+Route removal now stops a matching active or starting route and never restarts it automatically. Controller shutdown marks the poller closed, stops new JNI polling, waits out an active poll, and then queues native stop/destruction after earlier serialized sample commands. Physical disconnect and repeated lifecycle checks remain in the hardware plan.
