@@ -28,7 +28,7 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 
 ## 4. Phase 4 lifecycle, drift and accessibility checks
 
-1. Start live USB at low gain and watch the displayed input/output rates, ring fill, drift trim and overflow/underflow counters for five minutes. Confirm ring fill settles around its 512-frame target and does not trend to empty or full. Record the observed correction range; the displayed ppm is the app's adjustment, not a hardware clock measurement.
+1. Start live USB at low gain and watch the displayed input/output rates, ring fill, drift trim and overflow/underflow counters for five minutes. Confirm ring fill settles around its 512-frame target (about 10.7 ms of queued source audio at 48 kHz) and does not trend to empty or full. This queue depth is not a round-trip latency measurement. Record the observed correction range; the displayed ppm is the app's adjustment, not a hardware clock measurement.
 2. Repeat start, stop and sampler-only start 20 times. While stopped, switch between the app, Home and screen off/on. Confirm the engine restarts only after an explicit Start.
 3. Enable Android TalkBack. Navigate the route selectors, Start, Stop, meters, FX controls and sampler pads. Confirm the meters announce peak/RMS state, pad labels and playback state are read, and a pad can be triggered or selected with TalkBack.
 4. While running, remove the selected UCA202 route and verify immediate mute/stop with a visible message. Reconnect and confirm audio stays stopped until explicit Start. Repeat with input and output disconnects separately, then test permission revocation and audio-focus loss.
