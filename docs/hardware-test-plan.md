@@ -4,7 +4,7 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 
 ## 1. Install and identify routes
 
-1. Download the debug APK artifact from the private GitHub Actions run and install it on the Galaxy Tab A9+.
+1. Download the debug APK artifact from the Phase 3 pull request's GitHub Actions run and install it on the Galaxy Tab A9+. The workflow artifact expires after ten days and is an unsigned debug build, not a release APK.
 2. Connect the UCA202 through the USB-C OTG adapter/hub. Check whether the tablet can charge at the same time; record hub, charger and cable details.
 3. Open the app and confirm that the UCA202 appears independently as input and output. Record the names shown. Grant microphone permission only when prompted for live input.
 4. Start **SAMPLER TEST** at low level. Import a short user-owned mono file and a stereo file under ten seconds, trigger several pads, and verify that **STOP ALL SAMPLES** stops them. Confirm one-shot playback is not quantized.
