@@ -1,10 +1,10 @@
-# Development prompt — Android DJ Performance FX
+# Development prompt — BeatFlux | Performance FX
 
 ## 1. Role and mission
 
 You are the lead Android engineer, real-time audio/DSP developer, UX designer, QA engineer and CI/CD maintainer. Build a production-minded native Android DJ performance effects processor and sampler, iteratively, with working code and an installable APK from the first milestone. Do not stop at a mockup or architecture proposal.
 
-The app is inspired by the capabilities of the Pioneer RMX-1000 hardware and its iPad app, but must have its own original interface, identity, audio algorithms and assets. Do not reproduce the Pioneer interface, firmware, protected samples, visual assets or branded design. The product name is not decided; use "DJ Performance FX" as a temporary display name and keep branding configurable.
+The app is inspired by the capabilities of the Pioneer RMX-1000 hardware and its iPad app, but must have its own original interface, identity, audio algorithms and assets. Do not reproduce the Pioneer interface, firmware, protected samples, visual assets or branded design. The project owner has selected **BeatFlux** as the user-facing product name, with the descriptor "Performance FX". Use the display name BeatFlux and keep branding configurable. Do not rename the repository, change the existing Android applicationId/package, signing identity, or reset user data. Trademark/domain availability has not yet been verified; check before public distribution.
 
 Repository: https://github.com/GetToThe-Cloud/leksie-fx-app (PRIVATE). Use the existing repository. Do not create another repository or change visibility. Keep all source, documentation, tests, issues/roadmap and build workflows here. English for source code and technical documentation; Dutch for short user-facing progress and installation instructions. When a decision is not blocking, make a reasonable conservative choice and record it.
 
@@ -47,6 +47,34 @@ Native Android tablet-first landscape layout. Must remain usable at the actual A
 - Settings and sample editor use a separate modal/screen; performance mode prevents accidental assignment or settings changes.
 - No fake meters, fake BPM detection, fake latency display or decorative nonworking controls. Label unimplemented features as unavailable or omit them.
 - Use Compose previews/test screenshots for review at tablet sizes. Maintain original visual design rather than copying the Pioneer RMX-1000 or iPad app.
+
+### BeatFlux visual identity and revised professional interface
+
+The owner approved the BeatFlux brand direction and requests a cleaner, more polished, professional interface with both dark and light themes. Use these committed design references:
+
+- [BeatFlux logo](docs/design/beatflux-logo.png): approved angular B / play / audio-wave emblem and wordmark. Implement a simplified vector/adaptive launcher icon using the emblem alone, without tiny text; use the approved B emblem consistently in the app rather than substituting the generic waveform in the UI concept boards.
+- [Animated splash concept](docs/design/beatflux-splash-preview.gif): animation timing and mood reference; the GIF is a square prototype, not a production landscape asset.
+- [Full FX — dark and light mockups](docs/design/beatflux-fx-themes.png).
+- [Sampler — dark and light mockups](docs/design/beatflux-sampler-themes.png).
+
+These images are original visual references, not pixel-perfect assets or functional screenshots. Implement them as real Jetpack Compose components; do not use full-screen raster mockups as the UI. Reconcile sample labels, numeric examples, meters, effect parameter availability, and icons with real engine state. Existing functional requirements in this document take priority over any omission in a concept image.
+
+**Design system**
+- Dark: near-black #0B1016, graphite #10151D, slightly elevated #19212B, primary text #F3F6F8, muted text #AAB5C1, electric mint #36E8C4.
+- Light: cool off-white #F4F7F9 background, white panels, subtle #D6DFE4 borders, near-black #18212B text, deep teal #00685B for interactive primary elements. Do not merely invert the dark palette. Tune actual contrast for readability.
+- Secondary pad categories: restrained muted cobalt, amber, plum and teal, with readable foreground colors in both themes. Red reserved for actual stop/bypass/emergency controls and errors; distinguish active, disabled, pressed, playing and disconnected states by shape/text/icon as well as color.
+- Use theme tokens and shared reusable Compose controls. Provide in-app Dark / Light / Follow system selection, persisted on device. Default Dark for performance; quick theme access from the header/settings. Switching theme must not restart audio streams, stop voices, change BPM, reset controls, or lose pad-bank state.
+- Consistent typography, large numeric values and labels, clear hierarchy, modest rounded corners, precise alignment and 8dp spacing rhythm. Avoid decorative badges/numbers, unnecessary explanatory labels, excessive glow, skeuomorphism or dense visual clutter. Provide minimum 48dp touch targets; make primary live pads substantially larger. Prioritize readable text and safe controls on real A9+ landscape, no unnecessary scrolling.
+- Common header: BeatFlux wordmark, FX / Sampler tabs, current actual route/engine status, relevant peak meters, settings and theme access. Show BPM and TAP in Full FX; sampler-only omits live input meter and BPM if irrelevant, unless tempo controls needed. Avoid false “AUX / USB connected” claims: label actual selected route and user routing profile separately.
+- Full FX surface: large primary FX amount knob; grouped effect selectors; effect-specific time/feedback/other parameters only when applicable; separate wet/dry control; three clear LOW/MID/HIGH isolator faders; beat-division selector; four assignable quick sampler pads; prominent release buttons Echo Out, Brake, Backspin and separate Bypass. Preserve all advanced FX through appropriate selectors/panels; do not remove earlier requirements. Keep Stop All Samples directly reachable and distinct from FX bypass. Show actual values and enable only implemented effects.
+- Sampler surface: nearly full-screen 4/8/16 pad layouts, quick bank selection (Party / Après-ski / EDM / Custom are editable examples), Edit and Performance Lock, large pad labels, active border/progress, retrigger status, sample output meter, independent master sample volume and permanent Stop All Samples. Fit all sixteen in 4x4 at tablet size without scrolling. Keep groups easy to scan and use stateful shared audio engine while navigating.
+- Theme previews and Compose screenshot tests for both screens in both modes; verify actual device sizing, accessibility, touch targets, text contrast, edit mode, performance lock, and audio continuity during theme/navigation changes. Avoid hardcoding demo data in production UI.
+
+**Animated startup / launcher**
+- Use BeatFlux logo as adaptive launcher icon and system startup icon, with matching theme background. Implement Android platform-compatible splash (AndroidX SplashScreen where appropriate) and a short native Compose/vector animation after the system splash; verify supported behavior on the current SDK. Do not render the low-resolution GIF as the production splash.
+- Original motion sequence: thin electric turquoise audio pulse travels towards the center, resolves into the angular B/play/wave mark, a restrained expanding soundwave ring fades out, the BEATFLUX wordmark and small PERFORMANCE FX descriptor appear, followed by a smooth transition to the last-used performance page or setup. Aim for ~1.2–1.7 seconds maximum for the decorative intro; use vector paths/native animations and a static/reduced-motion fallback, adapt to both portrait launch and landscape without distortion.
+- Never artificially delay usable controls, never replay the intro on normal page switches or returning from background, never initialize or trigger audio merely for visual effect. Animate in parallel with real startup, respect reduced motion/system animation settings, keep safe error/loading handling independent and use no audible startup jingle.
+- Do not use any existing Pioneer assets. Keep the references in docs/design; produce app-ready vector resources/Compose animation implementation, and test launch cold/warm, rotation, both themes, and no new latency/audio disruptions.
 
 ## 5. Audio architecture (mandatory)
 
@@ -168,7 +196,7 @@ After each milestone report:
 4. Clear Dutch APK installation and smoke-test steps for the user.
 5. Remaining limitations, choices made, and next milestone.
 
-Milestones 0–1 have already been started by the project owner. Inspect the current repository, branches, open work, changelog, and CI before doing anything; continue from existing implementation and do not reset, reinitialize, overwrite, or restart completed work. Integrate the dedicated Sampler page incrementally in Milestone 2 (or sooner if it does not disrupt ongoing Milestones 0–1). Deliver working code and tests, maintain GitHub Actions, and obtain the next verified installable APK if the environment permits. Do not merely describe how to build it. If a hardware-dependent gate cannot be completed, deliver everything that can be built and tested independently, document the precise blocker, and ask the user for the smallest next test.
+Milestones 0–1 have already been started by the project owner. Inspect the current repository, branches, open work, changelog, and CI before doing anything; continue from existing implementation and do not reset, reinitialize, overwrite, or restart completed work. Integrate the dedicated Sampler page incrementally in Milestone 2 (or sooner if it does not disrupt ongoing Milestones 0–1). Integrate the BeatFlux branding, revised UI, dual themes and animated splash incrementally, reusing existing code and maintaining the current APK upgrade path. The current mockups are visual references, not a mandate to replace working architecture. Deliver working code and tests, maintain GitHub Actions, and obtain the next verified installable APK if the environment permits. Do not merely describe how to build it. If a hardware-dependent gate cannot be completed, deliver everything that can be built and tested independently, document the precise blocker, and ask the user for the smallest next test.
 
 ## Reference documentation
 - Android native audio: https://developer.android.com/ndk/guides/audio
