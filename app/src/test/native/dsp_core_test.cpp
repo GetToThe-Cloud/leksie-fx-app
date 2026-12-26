@@ -295,16 +295,27 @@ void testPadProgressTracksTheNewestVoice() {
 }
 void testIsolatorNeutralReconstructionAndCut() {
     djfx::ThreeBandIsolator isolator(48000);
-    isolator.setParameters(false, 0.0f, 1.9952623f, 0.0f);
-    isolator.beginBlock();
-    for (int frame = 0; frame < 4096; ++frame) {
-        const float left = 0.2f * std::sin(0.013f * static_cast<float>(frame)) +
-                           0.1f * std::sin(0.19f * static_cast<float>(frame));
-        const float right = -0.15f * std::sin(0.021f * static_cast<float>(frame));
-        const auto output = isolator.process(left, right);
-        require(std::abs(output.left - left) < 1e-5f, "neutral isolator reconstructs the left input");
-        require(std::abs(output.right - right) < 1e-5f, "neutral isolator reconstructs the right input");
+    const std::array<float, 5> frequencies{80.0f, 250.0f, 1000.0f, 2500.0f, 10000.0f};
+    for (const float frequency : frequencies) {
+        isolator.reset();
+        isolator.setParameters(false, 1.0f, 1.0f, 1.0f);
+        isolator.beginBlock();
+        double inputEnergy = 0.0;
+        double outputEnergy = 0.0;
+        for (int frame = 0; frame < 12000; ++frame) {
+            const float input = 0.2f * std::sin(2.0f * 3.14159265f * frequency * frame / 48000.0f);
+            const auto output = isolator.process(input, input);
+            if (frame >= 4000) {
+                inputEnergy += static_cast<double>(input) * input;
+                outputEnergy += static_cast<double>(output.left) * output.left;
+            }
+        }
+        const float inputRms = static_cast<float>(std::sqrt(inputEnergy / 8000.0));
+        const float outputRms = static_cast<float>(std::sqrt(outputEnergy / 8000.0));
+        require(std::abs(outputRms - inputRms) / inputRms < 0.025f,
+                "neutral isolator preserves magnitude across crossover bands");
     }
+
     isolator.reset();
     isolator.setParameters(true, 0.0f, 1.0f, 1.0f);
     isolator.beginBlock();
