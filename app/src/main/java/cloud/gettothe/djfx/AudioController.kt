@@ -368,6 +368,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
 
     fun toggleBypass() {
         _state.update { it.copy(bypassed = !it.bypassed) }
+        if (_state.value.bypassed) cancelBuildup()
         val current = _state.value
         syncFx(current)
         syncPhase3(current)
