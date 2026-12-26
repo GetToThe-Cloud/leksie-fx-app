@@ -55,6 +55,8 @@ jobs:
           java-version: '17'
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools'
       - name: Install pinned Android SDK, NDK and CMake
         run: sdkmanager --install 'platforms;android-36' 'platform-tools' 'ndk;27.2.12479018' 'cmake;3.22.1'
       - name: Set up Gradle and validate Wrapper
@@ -63,8 +65,26 @@ jobs:
           gradle-version: '8.13'
       - name: Run tests, lint and build signed release APK
         run: ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+      - name: Run native DSP host tests
+        run: |
+          cmake -S app/src/test/native -B build/native-tests -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/native-tests --parallel 2
+          ctest --test-dir build/native-tests --output-on-failure
       - name: Create checksum
-        run: sha256sum app/build/outputs/apk/release/app-release.apk > app/build/outputs/apk/release/app-release.apk.sha256
+        run: |
+          cd app/build/outputs/apk/release
+          sha256sum app-release.apk > app-release.apk.sha256
+          printf 'tag=%s\ncommit=%s\nbuildType=release\n' "$RELEASE_TAG" "$GITHUB_SHA" > build-info.txt
+      - name: Upload signed APK for website publication
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: DJ-Performance-FX-${{ env.RELEASE_TAG }}-signed
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/app-release.apk.sha256
+            app/build/outputs/apk/release/build-info.txt
+          if-no-files-found: error
+          retention-days: 10
       - name: Publish to the private repository release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
