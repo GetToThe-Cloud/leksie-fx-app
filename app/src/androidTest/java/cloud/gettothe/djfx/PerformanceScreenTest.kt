@@ -64,14 +64,14 @@ class PerformanceScreenTest {
         composeRule.onNodeWithTag("output-meter").assertContentDescriptionEquals("OUT audio meter")
         composeRule.onNodeWithText("SAMPLER").performClick()
         composeRule.onNodeWithTag("pad-1").performClick()
-        composeRule.onNodeWithText("SELECTED PAD 01", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("SELECTED PAD 01", substring = true).performScrollTo().assertIsDisplayed()
     }
 
     @Test
     fun anEmptyPadCanBeSelectedBeforeLoadingAudio() {
         composeRule.onNodeWithText("SAMPLER").performClick()
         composeRule.onNodeWithTag("pad-1").performClick()
-        composeRule.onNodeWithText("SELECTED PAD 01", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("SELECTED PAD 01", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("load-sample").assertIsDisplayed()
     }
 
