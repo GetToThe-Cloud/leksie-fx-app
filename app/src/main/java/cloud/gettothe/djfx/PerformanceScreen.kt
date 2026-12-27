@@ -662,7 +662,7 @@ private fun FxPanel(
         LabeledSlider("OUTPUT LEVEL", state.outputGain, "${(state.outputGain * 100).roundToInt()}%", onOutputGain, Modifier.fillMaxWidth())
         Text("Limiter ceiling: −0.01 dBFS · no hardware fail-through", color = TextMuted(), fontSize = 10.sp)
     }
-    PanelCard("THREE-BAND ISOLATOR", "Stable 250 Hz / 2.5 kHz crossover · smoothed −24 to +6 dB") {
+    PanelCard("THREE-BAND ISOLATOR", "250 Hz / 2.5 kHz crossover · applied to live + samples") {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = { onSetIsolator(!state.isolatorEnabled, state.lowBandDb, state.midBandDb, state.highBandDb) },
@@ -977,7 +977,7 @@ private fun SamplerPanel(
                 enabled = editMode,
             ) { Text(if (selected?.loaded == true) "REPLACE AUDIO" else "LOAD AUDIO", color = Teal(), fontWeight = FontWeight.Bold) }
         }
-        Text("WAV / MP3 · mono or stereo · maximum 10 seconds per pad", color = TextMuted(), fontSize = 10.sp)
+        Text("WAV / MP3 · mono or stereo · up to 2 min per pad, subject to memory", color = TextMuted(), fontSize = 10.sp)
     }
 }
 
@@ -1010,18 +1010,19 @@ private fun SamplerPage(
     var bankMenuExpanded by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
         val phone = maxWidth < 640.dp
-        val compact = phone || maxHeight < 390.dp
+        val compact = phone || maxHeight < 450.dp
         val bankIndex = state.banks.indexOfFirst { it.id == state.activeBankId }.coerceAtLeast(0)
         val previousBank = state.banks.getOrNull((bankIndex - 1 + state.banks.size) % state.banks.size)
         val nextBank = state.banks.getOrNull((bankIndex + 1) % state.banks.size)
         val bodyModifier = if (compact) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()
-        val columns = if (state.padLayout == 4) 2 else 4
+        val columns = if (phone || state.padLayout == 4) 2 else 4
         val visibleRows = (visiblePads.size + columns - 1) / columns
+        val rowGaps = ((visibleRows - 1).coerceAtLeast(0) * 8).dp
+        val availablePadHeight = (maxHeight - 172.dp - rowGaps) / visibleRows.coerceAtLeast(1)
         val padHeight = if (compact) {
             if (state.padLayout == 16) 74.dp else 110.dp
         } else {
-            ((maxHeight - 172.dp - ((visibleRows - 1).coerceAtLeast(0) * 8).dp) / visibleRows.coerceAtLeast(1))
-                .coerceIn(56.dp, if (state.padLayout == 16) 82.dp else 118.dp)
+            availablePadHeight.coerceAtLeast(56.dp)
         }
         Column(bodyModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1098,7 +1099,7 @@ private fun SamplerPage(
             }
         }
         PadGrid(
-            state = state, pads = visiblePads, columns = if (state.padLayout == 4) 2 else 4,
+            state = state, pads = visiblePads, columns = columns,
             padHeight = padHeight,
             onSelectPad = onSelectPad, onTriggerPad = onTriggerPad, onReleasePad = onReleasePad,
             editMode = state.editMode, onEditPad = onEditPad,
@@ -1186,8 +1187,8 @@ private fun PadButton(
     val edge = if (playing) MaterialTheme.colorScheme.primary else if (selected) MaterialTheme.colorScheme.secondary
         else if (pad.loaded) baseColor.copy(alpha = 0.95f) else MaterialTheme.colorScheme.outline
     Surface(
-        modifier = Modifier.fillMaxWidth().height(height).border(2.dp, edge, RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
+        modifier = Modifier.fillMaxWidth().height(height).border(2.dp, edge, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
             .graphicsLayer { scaleX = if (isPressed) .98f else 1f; scaleY = if (isPressed) .98f else 1f }
             .pointerInput(pad.index, canTrigger, editMode, pad.playbackMode) {
                 awaitEachGesture {
@@ -1227,7 +1228,7 @@ private fun PadButton(
             }
             .testTag("pad-${pad.index + 1}"),
         color = if (selected) baseColor.copy(alpha = 0.32f) else if (pad.loaded) baseColor.copy(alpha = 0.20f) else PanelRaised(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

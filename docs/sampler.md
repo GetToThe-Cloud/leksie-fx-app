@@ -25,7 +25,7 @@ The waveform is a 128-bin peak envelope calculated on the IO dispatcher after An
 
 Export creates a ZIP with `manifest.properties` as the first entry and `samples/pad-NN.audio` assets for pads with assigned audio. The manifest declares format `djfx-sample-bank`, version `1`, exactly 16 pad slots and all supported pad settings. Paths are allow-listed; nested paths, extra files, duplicate assets, missing assets and unsupported versions are rejected.
 
-Limits are 64 KiB for the manifest, 8 MiB per sample, 72 MiB total and 17 ZIP entries. Imported samples are decoded before they are moved from a temporary app-private directory into their bank. Each sample must still decode as audio supported by Android and be no longer than 10 seconds. An invalid archive is not added as a bank. Export reports an error if a SAF source is no longer available.
+Limits are 64 KiB for the manifest, 8 MiB per compressed sample, 72 MiB total and 17 ZIP entries. Imported samples are decoded before they are moved from a temporary app-private directory into their bank. Each sample must decode as audio supported by Android and may be up to 2 minutes long; high-rate files can hit the per-sample memory cap sooner. An invalid archive is not added as a bank. Export reports an error if a SAF source is no longer available.
 
 The app makes no outgoing sample or cloud uploads. A user can explicitly start the short-lived local Wi-Fi transfer page described in [local sample transfer](local-sample-transfer.md); it saves files under Music/BeatFlux on Android 10 and newer. Files picked from SAF remain on the device; imported bank audio is copied into app-private storage. Keep the original SAF files available for banks that reference them. Uninstalling or clearing app data removes app-private imported banks and saved assignments.
 
@@ -36,7 +36,8 @@ The app makes no outgoing sample or cloud uploads. A user can explicitly start t
 - Bank switches replace the 16 sample slots while existing voices retain their sample buffers until those voices finish or are stopped. This lets a playing one-shot finish across bank navigation.
 - Fade-out, hold release, loop stop and choke use a short ramp (at least 64 frames, about 1.33 ms at 48 kHz) to reduce clicks. Loop boundaries are not crossfaded.
 - Ducking uses sample-bus peak detection with configurable depth, attack and release. It applies to live input after the FX path and does not lower samples.
-- Audio imports decode to 48 kHz stereo float, with a 10-second limit. Pitch changes rate and length; beat stretching, MIDI, cloud sync, destructive waveform editing and arbitrary pad reordering are not implemented.
+- Audio imports decode on an IO worker to 48 kHz stereo float. The 2-minute duration ceiling is backed by a 48 MiB source PCM cap and a 48 MiB resampled PCM cap per pad; native sample ownership is capped at 96 MiB total. Higher sample rates or a full sampler memory budget can reject an import with a visible message. Pitch changes rate and length; beat stretching, MIDI, cloud sync, destructive waveform editing and arbitrary pad reordering are not implemented.
+- The three-band EQ applies through separate filter state to the live input bus and the combined dry/FX sampler bus. The same visible EQ controls therefore affect both; the sampler EQ is processed after per-pad FX routing and before the sample master gain.
 - Banks are capped at eight. Pad/page and bank selection are stored locally; page selection itself returns to Full FX after process restart.
 
 ## Hardware checks for the owner
@@ -44,7 +45,7 @@ The app makes no outgoing sample or cloud uploads. A user can explicitly start t
 Use the tablet, Android version and interface listed in `hardware-test-plan.md`. Keep the mixer and PA muted or low while checking:
 
 1. On a clean install with microphone permission not granted, open Sampler, start sampler output and verify the app makes no permission request and opens no input stream.
-2. Load a short user-owned mono WAV, stereo WAV and MP3. Verify output identity, both channels, master and pad gain, waveform/trim, fades, reverse and pitch at a few semitones. Split one sample across 2/4/8 pads and check every slice. Replace a loaded pad and clear it; confirm clearing does not remove the original SAF file.
+2. Load user-owned mono WAV, stereo WAV and MP3 files, including one longer than 10 seconds and one near the duration limit. Verify output identity, both channels, master and pad gain, waveform/trim, fades, reverse and pitch at a few semitones. With a sustained sample playing, sweep LOW, MID and HIGH through cut and boost, confirm the sample changes, then confirm the live input EQ still works. Split one sample across 2/4/8 pads and check every slice. Replace a loaded pad and clear it; confirm clearing does not remove the original SAF file.
 3. Trigger the same one-shot at about 20, 50 and 100 ms intervals. Check each attack restarts cleanly. Trigger different pads together and test Overlap and Ignore.
 4. Hold a pad, release it, toggle a loop on/off, and test two pads in one choke group. Check the visible pad feedback and progress.
 5. Set BPM manually and compare immediate, beat, eighth, sixteenth and thirty-second starts against the grid. Enable ducking and confirm only live input drops while samples remain unchanged.

@@ -7,18 +7,18 @@ Compose performance screen
   └─ JNI control/status calls
        └─ Oboe streams (shared, low-latency request, 48 kHz, stereo float)
             ├─ input callback → bounded SPSC stereo ring
-            └─ output callback → filter/echo → isolator → beat repeat → buildup → break/release
-                            live-only duck envelope + independent dry/FX sample buses
-                            → pad voices → sample level
+            └─ output callback → filter/echo → live isolator → beat repeat → buildup → break/release
+                            pad voices → dry/FX sum → sample isolator → sample level
+                            live-only duck envelope + independent sample filter state
                             → output level → peak limiter
   └─ fixed atomic pad progress snapshots → 100 ms status poll → Compose feedback
 ```
 
 The DSP core is independent of Android and has a CMake host test target. The output callback owns filter state, delay buffers, break/release history and sample voices. Kotlin controls are atomic parameters or bounded commands. Audio file decoding and sample buffer allocation happen off the callback. A non-audio cleanup worker reclaims replaced sample buffers after the callback no longer references them. Up to eight voices are active and the oldest voice is stolen deterministically when full. Bank/page state and pad settings persist locally. Voices retain old sample buffers while a bank switch updates slots, so active playback can finish.
 
-Per-pad gain, trim, fades, hold/toggle-loop, retrigger, choke, quantization, pitch, reverse and dry/FX routing are captured at trigger time. A 128-bin waveform envelope is generated after decode away from the callback. Multiple pad slots can reference one shared sample buffer; slices use independent trim ranges without copying PCM. Sample progress is exposed through fixed atomic snapshots. Dry samples bypass the FX bus by default; optional FX-routed samples use a separate DSP instance. Optional ducking applies to live music only. Bank import validates a versioned offline ZIP and decodes each included sample in app-private staging storage before adding the bank.
+Per-pad gain, trim, fades, hold/toggle-loop, retrigger, choke, quantization, pitch, reverse and dry/FX routing are captured at trigger time. A 128-bin waveform envelope is generated after decode away from the callback. Multiple pad slots can reference one shared sample buffer; slices use independent trim ranges without copying PCM. Sample progress is exposed through fixed atomic snapshots. Dry samples bypass the FX bus by default; optional FX-routed samples use a separate DSP instance. The three-band EQ uses separate filter state on live input and the combined dry/FX sampler bus, with shared visible band controls. Optional ducking applies to live music only. Bank import validates a versioned offline ZIP and decodes each included sample in app-private staging storage before adding the bank.
 
-Break FX and releases use fixed delay, history and loop arrays created with the native engine. The new stage affects live input only; it does not modify the sampler bus. User-editable combo presets and scenes are stored locally. Scenes retain a 16-pad settings snapshot and sample URI references, while route profiles store device labels/USB classification because Android IDs are transient. Route recall only selects matched devices; it never starts a stream.
+Break FX and releases use fixed delay, history and loop arrays created with the native engine. Break effects remain on live input; the three-band isolator also processes the sampler bus through independent filter state. User-editable combo presets and scenes are stored locally. Scenes retain a 16-pad settings snapshot and sample URI references, while route profiles store device labels/USB classification because Android IDs are transient. Route recall only selects matched devices; it never starts a stream.
 
 The first engine requests matching 48 kHz stereo float streams. It does not silently substitute a mismatched route or send live input to a tablet speaker. If the device rejects that configuration or a stream fails, the app reports the failure and requires an explicit restart. Android route changes are not reopened from an audio callback. Bluetooth routes are filtered out.
 
@@ -42,7 +42,7 @@ The app stays in the foreground for performance. Leaving the foreground stops au
 
 ## Phase 3 DSP
 
-The live music path now runs through the existing filter/echo core, a complementary three-band isolator, a preallocated beat-repeat ring and a procedural buildup generator before sample mixing. The isolator uses cascaded Linkwitz–Riley fourth-order sections at 250 Hz and 2.5 kHz. The low band is low-passed at 250 Hz, the middle band is high-passed at 250 Hz then low-passed at 2.5 kHz, and the high band is high-passed at 2.5 kHz. Neutral settings are regression-tested for flat magnitude across both crossover points. Band gains are clamped to −24…+6 dB and smoothed in the output callback.
+The live music path runs through the existing filter/echo core, a complementary three-band isolator, a preallocated beat-repeat ring and a procedural buildup generator before sample mixing. A second isolator instance applies the same band controls to the combined dry/FX sampler bus after per-pad FX routing and before sample master gain. Both use cascaded Linkwitz–Riley fourth-order sections at 250 Hz and 2.5 kHz. The low band is low-passed at 250 Hz, the middle band is high-passed at 250 Hz then low-passed at 2.5 kHz, and the high band is high-passed at 2.5 kHz. Neutral settings are regression-tested for flat magnitude across both crossover points. Band gains are clamped to −24…+6 dB and smoothed in the output callback.
 
 Beat repeat owns two preallocated two-second float rings. It records while disabled, freezes the most recent musical window when enabled, and loops 1/1, 1/2, 1/4, 1/8 or 1/16 of a beat. If there is not enough captured history yet, it stays on live audio until the selected window is available. The enable/disable mix is smoothed.
 
@@ -50,7 +50,7 @@ The input callback only computes block RMS, applies an onset threshold with a re
 
 Buildup macros wait for a known downbeat and run for 1, 2, 4 or 8 bars in 4/4. The native generator precomputes its sine table at construction, then creates filtered noise, a rising tone and an accelerating snare-like roll without allocating in the callback. Its intensity is capped at 0.7 in the controller. Macro progress is driven by the phase estimate polled every 100 ms, so physical start-time accuracy has not been measured.
 
-Break FX provide echo, reverb, gate, stutter, roll and reverse roll on live input. Fixed rings and bounded tempo-derived loop lengths avoid work allocation in the callback. Echo out, vinyl brake and backspin blend through a short ramp and return toward live input. The sampler bus remains independent. Combo presets capture FX parameters. The beat-phase visualizer shows phase only when the tracker marks it known.
+Break FX provide echo, reverb, gate, stutter, roll and reverse roll on live input. Fixed rings and bounded tempo-derived loop lengths avoid work allocation in the callback. Echo out, vinyl brake and backspin blend through a short ramp and return toward live input. The sample FX path remains separate, and its combined output passes through its own isolator state. Combo presets capture FX parameters. The beat-phase visualizer shows phase only when the tracker marks it known.
 
 
 ## Phase 4 clock drift and lifecycle hardening
