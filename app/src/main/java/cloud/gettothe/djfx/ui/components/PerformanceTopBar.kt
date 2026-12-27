@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -257,7 +258,7 @@ private fun MeterStrip(
     Column(
         modifier.testTag(tag).semantics {
             contentDescription = "$label audio meter"
-            androidx.compose.ui.semantics.stateDescription = if (active) "Peak $peakText, RMS ${db(rms)} dBFS" else "Inactive"
+            stateDescription = if (active) "Peak $peakText, RMS ${db(rms)} dBFS" else "Inactive"
         },
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {

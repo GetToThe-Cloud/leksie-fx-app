@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -377,6 +378,8 @@ private fun Header(
 
 @Composable
 private fun BeatPhaseVisualizer(phase: Float, known: Boolean) {
+    val activeColor = Teal()
+    val mutedColor = TextMuted()
     Canvas(
         Modifier.width(72.dp).height(22.dp).testTag("beat-phase-visualizer")
             .semantics {
@@ -390,7 +393,7 @@ private fun BeatPhaseVisualizer(phase: Float, known: Boolean) {
             val height = if (isBeat) size.height else size.height * 0.35f
             val x = index * column + column / 2f
             drawLine(
-                color = if (isBeat) Teal() else TextMuted().copy(alpha = if (known) 0.62f else 0.24f),
+                color = if (isBeat) activeColor else mutedColor.copy(alpha = if (known) 0.62f else 0.24f),
                 start = Offset(x, (size.height - height) / 2f),
                 end = Offset(x, (size.height + height) / 2f),
                 strokeWidth = (column * 0.58f).coerceAtLeast(1.dp.toPx()),
@@ -921,7 +924,7 @@ private fun SamplerPage(
         val padHeight = if (compact) {
             if (state.padLayout == 16) 74.dp else 110.dp
         } else {
-            ((maxHeight - 172.dp - (visibleRows - 1).coerceAtLeast(0) * 8.dp) / visibleRows.coerceAtLeast(1))
+            ((maxHeight - 172.dp - ((visibleRows - 1).coerceAtLeast(0) * 8).dp) / visibleRows.coerceAtLeast(1))
                 .coerceIn(56.dp, if (state.padLayout == 16) 82.dp else 118.dp)
         }
         Column(bodyModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1000,7 +1003,7 @@ private fun SamplerPage(
             padHeight = padHeight,
             onSelectPad = onSelectPad, onTriggerPad = onTriggerPad, onReleasePad = onReleasePad,
             editMode = state.editMode, onEditPad = onEditPad,
-            modifier = if (compact) Modifier.height(visibleRows * padHeight + (visibleRows - 1).coerceAtLeast(0) * 8.dp) else Modifier.weight(1f),
+            modifier = if (compact) Modifier.height(padHeight * visibleRows.toFloat() + ((visibleRows - 1).coerceAtLeast(0) * 8).dp) else Modifier.weight(1f),
         )
         if (phone) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1260,6 +1263,8 @@ private fun SampleWaveform(peaks: List<Float>, trimStart: Float, trimEnd: Float)
         Text("WAVEFORM · load audio to preview", color = TextMuted(), fontSize = 10.sp)
         return
     }
+    val activeColor = Teal()
+    val mutedColor = TextMuted()
     Canvas(
         Modifier.fillMaxWidth().height(78.dp).clip(RoundedCornerShape(8.dp)).background(PanelRaised())
             .testTag("pad-waveform")
@@ -1269,7 +1274,7 @@ private fun SampleWaveform(peaks: List<Float>, trimStart: Float, trimEnd: Float)
         val step = size.width / peaks.size
         peaks.forEachIndexed { index, peak ->
             val position = index.toFloat() / peaks.size
-            val color = if (position in trimStart..trimEnd) Teal() else TextMuted().copy(alpha = 0.35f)
+            val color = if (position in trimStart..trimEnd) activeColor else mutedColor.copy(alpha = 0.35f)
             val half = (peak.coerceIn(0f, 1f) * center * 0.9f).coerceAtLeast(1.dp.toPx())
             drawLine(color, Offset(index * step + step / 2f, center - half),
                 Offset(index * step + step / 2f, center + half), strokeWidth = 2.dp.toPx())
