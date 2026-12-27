@@ -2,6 +2,8 @@ package cloud.gettothe.djfx
 
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -63,16 +65,18 @@ class PerformanceScreenTest {
         composeRule.onNodeWithTag("input-meter").assertContentDescriptionEquals("IN audio meter")
         composeRule.onNodeWithTag("output-meter").assertContentDescriptionEquals("OUT audio meter")
         composeRule.onNodeWithText("SAMPLER").performClick()
-        composeRule.onNodeWithTag("pad-1").performClick()
-        composeRule.onNodeWithText("SELECTED PAD 01", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("pad-2").performClick().assertIsSelected()
+        composeRule.onNodeWithTag("pad-1").assertIsNotSelected()
     }
 
     @Test
     fun anEmptyPadCanBeSelectedBeforeLoadingAudio() {
         composeRule.onNodeWithText("SAMPLER").performClick()
-        composeRule.onNodeWithTag("pad-1").performClick()
-        composeRule.onNodeWithText("SELECTED PAD 01", substring = true).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("load-sample").assertIsDisplayed()
+        composeRule.onNodeWithTag("pad-2").performClick().assertIsSelected()
+        composeRule.onNodeWithTag("edit-mode").performClick()
+        composeRule.onNodeWithTag("edit-pad").performClick()
+        composeRule.onNodeWithText("EDIT PAD 02", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("LOAD AUDIO").assertIsDisplayed()
     }
 
     @Test
