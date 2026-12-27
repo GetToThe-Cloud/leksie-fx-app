@@ -23,7 +23,9 @@
 
 namespace {
 constexpr int kSampleRate = 48000;
-constexpr std::size_t kMaxSampleFrames = static_cast<std::size_t>(kSampleRate) * 10U;
+constexpr std::size_t kMaxSampleBytes = 48U * 1024U * 1024U;
+constexpr std::size_t kMaxTotalSampleBytes = 96U * 1024U * 1024U;
+constexpr std::size_t kMaxSampleFrames = kMaxSampleBytes / (sizeof(float) * 2U);
 constexpr std::size_t kCommandCapacity = 256;
 
 using StereoRing = djfx::StereoRing;
@@ -75,6 +77,7 @@ public:
         driftCorrector_.reset();
         driftCorrectionPpm_.store(0, std::memory_order_relaxed);
         isolator_.reset();
+        sampleIsolator_.reset();
         beatRepeat_.reset();
         buildup_.reset();
         breakRelease_.reset();
@@ -223,6 +226,7 @@ public:
 
     void setIsolator(bool enabled, float lowGain, float midGain, float highGain) noexcept {
         isolator_.setParameters(enabled, lowGain, midGain, highGain);
+        sampleIsolator_.setParameters(enabled, lowGain, midGain, highGain);
     }
 
     void setBeatRepeat(bool enabled, int divisionIndex) noexcept {
@@ -280,15 +284,17 @@ public:
             floatCount < 2U || (floatCount % 2U) != 0U || floatCount / 2U > kMaxSampleFrames) {
             return false;
         }
+        const std::size_t sampleBytes = floatCount * sizeof(float);
+        std::lock_guard<std::mutex> guard(sampleMutex_);
+        const auto write = commandWrite_.load(std::memory_order_relaxed);
+        const auto read = commandRead_.load(std::memory_order_acquire);
+        if (write - read >= kCommandCapacity || sampleBytes > kMaxTotalSampleBytes - ownedSampleBytes_) return false;
         std::vector<float> pcm(floatCount);
         for (std::size_t i = 0; i < floatCount; ++i) pcm[i] = std::isfinite(input[i]) ? input[i] : 0.0f;
         auto owner = std::make_unique<Sample>(std::move(pcm));
         djfx::SampleBuffer* pointer = owner.get();
-        std::lock_guard<std::mutex> guard(sampleMutex_);
-        const auto write = commandWrite_.load(std::memory_order_relaxed);
-        const auto read = commandRead_.load(std::memory_order_acquire);
-        if (write - read >= kCommandCapacity) return false;
         ownedSamples_.push_back(std::move(owner));
+        ownedSampleBytes_ += sampleBytes;
         commands_[write % kCommandCapacity] = {CommandType::SetSample, static_cast<std::uint8_t>(pad), pointer};
         commandWrite_.store(write + 1U, std::memory_order_release);
         return true;
@@ -363,6 +369,7 @@ public:
         dsp_.beginBlock();
         sampleDsp_.beginBlock();
         isolator_.beginBlock();
+        sampleIsolator_.beginBlock();
         const int currentBpm = bpm_.load(std::memory_order_relaxed);
         beatRepeat_.beginBlock(currentBpm);
         buildup_.beginBlock(currentBpm);
@@ -400,8 +407,10 @@ public:
             float sampleFxRight = 0.0f;
             sampler_.renderFrame(sampleDryLeft, sampleDryRight, sampleFxLeft, sampleFxRight);
             const auto effectedSamples = sampleDsp_.process(sampleFxLeft, sampleFxRight);
-            const float sampleLeft = sampleDryLeft + effectedSamples.left;
-            const float sampleRight = sampleDryRight + effectedSamples.right;
+            const auto sampleIsolated = sampleIsolator_.process(
+                sampleDryLeft + effectedSamples.left, sampleDryRight + effectedSamples.right);
+            const float sampleLeft = sampleIsolated.left;
+            const float sampleRight = sampleIsolated.right;
             const float sampleDetector = std::min(1.0f, std::max(std::abs(sampleLeft), std::abs(sampleRight)));
             const float duckCoefficient = sampleDetector > duckEnvelope_ ? duckAttackCoefficient : duckReleaseCoefficient;
             duckEnvelope_ = duckCoefficient * duckEnvelope_ + (1.0f - duckCoefficient) * sampleDetector;
@@ -531,12 +540,17 @@ private:
                     }
                     return false;
                 };
-                ownedSamples_.erase(std::remove_if(ownedSamples_.begin(), ownedSamples_.end(),
-                    [&isCurrent](const std::unique_ptr<Sample>& sample) {
-                        return !sample->pending.load(std::memory_order_acquire) &&
-                               sample->activeVoices.load(std::memory_order_acquire) == 0U &&
-                               !isCurrent(sample.get());
-                    }), ownedSamples_.end());
+                for (auto sample = ownedSamples_.begin(); sample != ownedSamples_.end();) {
+                    const bool releasable = !(*sample)->pending.load(std::memory_order_acquire) &&
+                        (*sample)->activeVoices.load(std::memory_order_acquire) == 0U &&
+                        !isCurrent(sample->get());
+                    if (releasable) {
+                        ownedSampleBytes_ -= (*sample)->pcm.size() * sizeof(float);
+                        sample = ownedSamples_.erase(sample);
+                    } else {
+                        ++sample;
+                    }
+                }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }
@@ -548,6 +562,7 @@ private:
     djfx::DspCore dsp_;
     djfx::DspCore sampleDsp_;
     djfx::ThreeBandIsolator isolator_{kSampleRate};
+    djfx::ThreeBandIsolator sampleIsolator_{kSampleRate};
     djfx::BeatRepeatCore beatRepeat_{kSampleRate};
     djfx::BuildupCore buildup_{kSampleRate};
     djfx::BreakReleaseCore breakRelease_;
@@ -600,6 +615,7 @@ private:
     std::atomic<std::uint64_t> commandRead_{0};
     std::mutex sampleMutex_;
     std::vector<std::unique_ptr<Sample>> ownedSamples_;
+    std::size_t ownedSampleBytes_ = 0;
     std::atomic<bool> cleanupStop_{false};
     std::thread cleanupThread_;
 };

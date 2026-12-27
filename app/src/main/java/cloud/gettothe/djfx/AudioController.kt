@@ -741,7 +741,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                 if (active) {
                     syncNativePadConfig(oldPad)
                     require(loadNativeSample(index, decoded.pcm48kStereo)) {
-                        "Sample could not be loaded. Use a valid mono or stereo file under 10 seconds."
+                        "Sample could not be loaded. Stop samples or clear unused pads; the sampler has a 96 MiB active-sample memory limit."
                     }
                 }
                 updateBankPad(bankId, index) { current ->

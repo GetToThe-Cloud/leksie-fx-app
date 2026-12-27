@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.3 (pre-release) — Sampler EQ, longer samples and responsive pad sizing
+
+- Apply the three-band EQ to both live input and sampler output using independent filter state.
+- Raise the sample duration limit from 10 seconds to 2 minutes, with per-sample PCM and aggregate native memory budgets.
+- Let 4/8/16 pad tiles use the available landscape height instead of capping them at short fixed heights; use tighter corners and a phone-safe two-column layout.
+- Bump the Android version to 0.5.3 (versionCode 8).
+
 ## 0.5.2 (pre-release) — Android audio picker compatibility
 
 - Allow audio files whose Android document provider reports a generic MIME type to be selected; the decoder validates selected content.

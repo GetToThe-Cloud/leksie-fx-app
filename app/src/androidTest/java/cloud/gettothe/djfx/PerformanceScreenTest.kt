@@ -112,6 +112,16 @@ class PerformanceScreenTest {
     }
 
     @Test
+    fun padTilesGrowForSmallerLayoutsAndUseTheAvailableGridHeight() {
+        composeRule.onNodeWithText("SAMPLER").performClick()
+        val sixteenPadHeight = composeRule.onNodeWithTag("pad-1").fetchSemanticsNode().boundsInRoot.height
+
+        composeRule.onNodeWithTag("pad-layout-4").performClick()
+        val fourPadHeight = composeRule.onNodeWithTag("pad-1").fetchSemanticsNode().boundsInRoot.height
+        assertTrue("Four-pad tiles should be taller than sixteen-pad tiles", fourPadHeight > sixteenPadHeight)
+    }
+
+    @Test
     fun samplerEditModeOpensPerPadControls() {
         composeRule.onNodeWithText("SAMPLER").performClick()
         composeRule.onNodeWithTag("input-meter").assertIsDisplayed()
