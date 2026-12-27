@@ -33,8 +33,11 @@ The run also uploaded the Android test reports as artifact `android-test-reports
 | Compose instrumentation smoke | Passed (8/8 tests) on Android API 35 x86_64 emulator | [Manual emulator job in run 52051052922](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52051052922) |
 | Installable debug APK artifact | Produced; versionName 0.4.0, versionCode 4; 19,336,922-byte Actions artifact | [BeatFlux-v0.4.0-a1e16e4-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52051052922/artifacts/17951639172) |
 | Android test reports | Uploaded | [android-test-reports-a1e16e46be2d33101709adb929df8bbadb2623eb](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52051052922/artifacts/17951663909) |
+| Signed public pre-release APK | Signed release workflow run 52081156689 succeeded from commit 40cdc97bc3b61df7d09c615e7a2df04ca5a092e8; APK is 5,076,245 bytes and its SHA-256 file is attached | [BeatFlux v0.4.0](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.4.0), [release workflow](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52081156689) |
 
 The emulator runner retried ADB startup while booting. It recovered, started all eight tests, and finished with zero skipped or failed tests. The debug APK is an installable CI build, not a signed release.
+
+Publication note: GitHub created the v0.4.0 tag at main commit e63abc50c984ecc09ef8e4d4ae518dd40634e92f even though the release form showed the feature branch. The tag-triggered release job was canceled. The signed manual workflow built the attached APK from feature commit 40cdc97bc3b61df7d09c615e7a2df04ca5a092e8. The APK and checksum are the correct v0.4.0 build; the GitHub-generated source archives for tag v0.4.0 do not match that APK.
 
 ## Physical hardware
 
