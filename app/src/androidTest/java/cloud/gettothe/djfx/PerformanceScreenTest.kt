@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -63,14 +64,14 @@ class PerformanceScreenTest {
         composeRule.onNodeWithTag("output-meter").assertContentDescriptionEquals("OUT audio meter")
         composeRule.onNodeWithText("SAMPLER").performClick()
         composeRule.onNodeWithTag("pad-1").performClick()
-        composeRule.onNodeWithText("SELECTED PAD 01").assertIsDisplayed()
+        composeRule.onNodeWithText("SELECTED PAD 01", substring = true).assertIsDisplayed()
     }
 
     @Test
     fun anEmptyPadCanBeSelectedBeforeLoadingAudio() {
         composeRule.onNodeWithText("SAMPLER").performClick()
         composeRule.onNodeWithTag("pad-1").performClick()
-        composeRule.onNodeWithText("SELECTED PAD 01").assertIsDisplayed()
+        composeRule.onNodeWithText("SELECTED PAD 01", substring = true).assertIsDisplayed()
         composeRule.onNodeWithTag("load-sample").assertIsDisplayed()
     }
 
@@ -106,7 +107,7 @@ class PerformanceScreenTest {
         composeRule.onNodeWithTag("edit-pad").performClick()
         composeRule.onNodeWithText("EDIT PAD 01 — HORN").assertIsDisplayed()
         composeRule.onNodeWithText("TRIM START").assertIsDisplayed()
-        composeRule.onNodeWithText("FADE OUT").assertIsDisplayed()
+        composeRule.onNodeWithText("FADE OUT").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("PLAY MODE").fetchSemanticsNode()
         composeRule.onNodeWithText("RETRIGGER").fetchSemanticsNode()
         composeRule.onNodeWithText("QUANTIZE").fetchSemanticsNode()

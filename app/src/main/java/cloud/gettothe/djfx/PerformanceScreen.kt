@@ -876,7 +876,10 @@ private fun SamplerPanel(
             editMode, onEditPad = { onSelectPad(it) }, modifier = Modifier.height(310.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             val selected = state.pads.getOrNull(state.selectedPad)
-            Text("SELECTED ${selected?.name ?: "PAD"}", color = TextMuted(), fontSize = 10.sp, maxLines = 1)
+            Text(
+                selected?.let { "SELECTED PAD ${"%02d".format(it.index + 1)} · ${it.name.uppercase()}" } ?: "SELECTED PAD —",
+                color = TextMuted(), fontSize = 10.sp, maxLines = 1,
+            )
             OutlinedButton(
                 onClick = { onLoadSample(state.selectedPad) },
                 modifier = Modifier.height(48.dp).testTag("load-sample"),
