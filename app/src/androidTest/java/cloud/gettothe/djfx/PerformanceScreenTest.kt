@@ -3,7 +3,6 @@ package cloud.gettothe.djfx
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,19 +33,19 @@ class PerformanceScreenTest {
         composeRule.onNodeWithTag("fx-mode-filter").assertIsDisplayed()
         composeRule.onNodeWithTag("fx-mode-echo").assertIsDisplayed()
         composeRule.onNodeWithTag("fx-mode-reverb").assertIsDisplayed()
-        composeRule.onNodeWithTag("fx-time").assertExists()
-        composeRule.onNodeWithTag("fx-feedback").assertExists()
-        composeRule.onNodeWithTag("fx-wet-dry").assertExists()
+        composeRule.onNodeWithTag("fx-time").fetchSemanticsNode()
+        composeRule.onNodeWithTag("fx-feedback").fetchSemanticsNode()
+        composeRule.onNodeWithTag("fx-wet-dry").fetchSemanticsNode()
         composeRule.onNodeWithTag("fx-bypass").assertIsDisplayed()
         composeRule.onNodeWithTag("stop-all-samples").assertIsDisplayed()
         composeRule.onNodeWithTag("advanced-fx-toggle").performClick()
-        composeRule.onNodeWithTag("beat-phase-visualizer").assertExists()
-        composeRule.onNodeWithTag("combo-save").assertExists()
+        composeRule.onNodeWithTag("beat-phase-visualizer").fetchSemanticsNode()
+        composeRule.onNodeWithTag("combo-save").fetchSemanticsNode()
 
         composeRule.onNodeWithTag("open-settings").performClick()
-        composeRule.onNodeWithTag("start-live").assertExists()
-        composeRule.onNodeWithTag("scene-save").assertExists()
-        composeRule.onNodeWithTag("route-profile-save").assertExists()
+        composeRule.onNodeWithTag("start-live").fetchSemanticsNode()
+        composeRule.onNodeWithTag("scene-save").fetchSemanticsNode()
+        composeRule.onNodeWithTag("route-profile-save").fetchSemanticsNode()
     }
 
     @Test
@@ -106,12 +105,12 @@ class PerformanceScreenTest {
         composeRule.onNodeWithText("EDIT PAD 01 — HORN").assertIsDisplayed()
         composeRule.onNodeWithText("TRIM START").assertIsDisplayed()
         composeRule.onNodeWithText("FADE OUT").assertIsDisplayed()
-        composeRule.onNodeWithText("PLAY MODE").assertExists()
-        composeRule.onNodeWithText("RETRIGGER").assertExists()
-        composeRule.onNodeWithText("QUANTIZE").assertExists()
+        composeRule.onNodeWithText("PLAY MODE").fetchSemanticsNode()
+        composeRule.onNodeWithText("RETRIGGER").fetchSemanticsNode()
+        composeRule.onNodeWithText("QUANTIZE").fetchSemanticsNode()
         composeRule.onNodeWithText("PITCH").assertIsDisplayed()
         composeRule.onNodeWithText("REVERSE").assertIsDisplayed()
-        composeRule.onNodeWithTag("slice-2").assertExists()
+        composeRule.onNodeWithTag("slice-2").fetchSemanticsNode()
     }
 
     private fun assertTagDoesNotExist(testTag: String) {
