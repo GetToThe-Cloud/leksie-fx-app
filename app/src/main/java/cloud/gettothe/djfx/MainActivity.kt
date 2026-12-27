@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
                     confirmButton = {
                         TextButton(onClick = {
                             confirmReplace = false
-                            audioPicker.launch(arrayOf("audio/*"))
+                            audioPicker.launch(arrayOf("*/*"))
                         }) { Text("CHOOSE FILE") }
                     },
                     dismissButton = {
@@ -143,7 +143,7 @@ class MainActivity : ComponentActivity() {
                     sampleTarget = index
                     val pad = state.banks.firstOrNull { it.id == bankId }?.pads?.getOrNull(index)
                     if (pad?.sourceUri != null) confirmReplace = true
-                    else audioPicker.launch(arrayOf("audio/*"))
+                    else audioPicker.launch(arrayOf("*/*"))
                 },
                 onClearSample = audioController::clearPad,
                 onSetPage = audioController::selectPage,

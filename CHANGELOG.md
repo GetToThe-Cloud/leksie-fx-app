@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.2 (pre-release) — Android audio picker compatibility
+
+- Allow audio files whose Android document provider reports a generic MIME type to be selected; the decoder validates selected content.
+- Bump the Android version to 0.5.2 (versionCode 7).
+
 ## 0.5.1 (pre-release) — QR-assisted local transfer
 
 - Display a scannable QR code for the active local upload link, with the full URL and tablet clipboard fallback.
