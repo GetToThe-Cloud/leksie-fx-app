@@ -946,7 +946,7 @@ private fun SamplerPage(
             OutlinedButton(onClick = { nextBank?.let { onSelectBank(it.id) } }, modifier = Modifier.size(48.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
                 Text("›", fontSize = 22.sp)
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 state.banks.forEach { item ->
                     PageButton(item.name.uppercase(), item.id == state.activeBankId, { onSelectBank(item.id) })
                 }

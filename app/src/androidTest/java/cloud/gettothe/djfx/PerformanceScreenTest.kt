@@ -59,14 +59,16 @@ class PerformanceScreenTest {
 
     @Test
     fun metersExposeAccessibleNamesAndPadCanBeActivated() {
-        composeRule.onNodeWithTag("input-meter").assertContentDescriptionEquals("INPUT audio meter")
-        composeRule.onNodeWithTag("output-meter").assertContentDescriptionEquals("OUTPUT audio meter")
+        composeRule.onNodeWithTag("input-meter").assertContentDescriptionEquals("IN audio meter")
+        composeRule.onNodeWithTag("output-meter").assertContentDescriptionEquals("OUT audio meter")
+        composeRule.onNodeWithText("SAMPLER").performClick()
         composeRule.onNodeWithTag("pad-1").performClick()
         composeRule.onNodeWithText("SELECTED PAD 01").assertIsDisplayed()
     }
 
     @Test
     fun anEmptyPadCanBeSelectedBeforeLoadingAudio() {
+        composeRule.onNodeWithText("SAMPLER").performClick()
         composeRule.onNodeWithTag("pad-1").performClick()
         composeRule.onNodeWithText("SELECTED PAD 01").assertIsDisplayed()
         composeRule.onNodeWithTag("load-sample").assertIsDisplayed()
