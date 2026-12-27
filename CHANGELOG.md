@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased — Responsive performance UI
+## 0.5.0 (pre-release) — Local sample transfer and responsive UI
 
+- Add a temporary foreground-only local Wi-Fi upload page for user-owned samples, using a random session URL and documented file/session limits.
 - Add a dark/light BeatFlux design system, shared route/meter/BPM top bar and tablet/phone responsive layouts.
 - Add the Full FX amount dial, six mode selectors, time/feedback/wet controls, EQ faders, beat divisions, quick pads and release actions.
 - Add a dedicated sampler dashboard with bank navigation, 4/8/16 layouts, edit/lock controls, sample level and Stop All.

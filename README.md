@@ -39,7 +39,7 @@ Requirements: JDK 17, Android SDK Platform 36, Android NDK `27.2.12479018`, CMak
 ./gradlew.bat testDebugUnitTest lintDebug assembleDebug
 ```
 
-The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the development debug APK, a SHA-256 file, build metadata, and test reports in **Actions → Android CI → Artifacts**. The signed v0.4.0 APK is available on the [public release page](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.4.0). Download a release APK, transfer it to the tablet, then allow installation from that file manager when Android asks. Signed releases use the same application ID and configured stable signing key so a newer release can update an earlier one.
+The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the development debug APK, a SHA-256 file, build metadata, and test reports in **Actions → Android CI → Artifacts**. The signed v0.5.0 pre-release APK is available on the [public release page](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.5.0). Download a release APK, transfer it to the tablet, then allow installation from that file manager when Android asks. Signed releases use the same application ID and configured stable signing key so a newer release can update an earlier one.
 
 ## First use
 

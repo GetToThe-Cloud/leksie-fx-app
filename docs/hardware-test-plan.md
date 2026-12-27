@@ -4,7 +4,7 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 
 ## 1. Install and identify routes
 
-1. Download the v0.5.0 debug APK artifact from [Android CI run 52092324347](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52092324347/artifacts/17968977465) and install it on a clean test device. Workflow artifacts expire. Debug builds use a different signature from the signed v0.4.0 release and cannot update it in place; uninstalling the signed app can erase its locally stored banks and settings.
+1. Download the [signed v0.5.0 pre-release APK](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.5.0) and its `.sha256` file, then install it or update the signed v0.4.0 installation. The same application ID and stable signing identity should preserve app data. Do not use the CI debug APK for this update test: its different signature can require uninstalling the signed app and erase local banks/settings.
 2. Connect the UCA202 through the USB-C OTG adapter/hub. Check whether the tablet can charge at the same time; record hub, charger and cable details.
 3. Open the app and confirm that the UCA202 appears independently as input and output. Record the names shown. Grant microphone permission only when prompted for live input.
 4. Start **SAMPLER TEST** at low level. Import a short user-owned mono file and a stereo file under ten seconds, trigger several pads, and verify that **STOP ALL SAMPLES** stops them. Confirm one-shot playback is not quantized. In pad edit mode, check the waveform against trim start/end, pitch at −12/0/+12 semitones, reverse direction and the 2/4/8-pad split. Confirm a split replaces only consecutive assignments and that each slice plays its trim range.
