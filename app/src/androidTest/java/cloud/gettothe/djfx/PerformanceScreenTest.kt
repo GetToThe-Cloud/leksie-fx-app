@@ -76,7 +76,7 @@ class PerformanceScreenTest {
         composeRule.onNodeWithTag("edit-mode").performClick()
         composeRule.onNodeWithTag("edit-pad").performClick()
         composeRule.onNodeWithText("EDIT PAD 02", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("LOAD AUDIO").assertIsDisplayed()
+        composeRule.onNodeWithText("LOAD AUDIO").performScrollTo().assertIsDisplayed()
     }
 
     @Test
