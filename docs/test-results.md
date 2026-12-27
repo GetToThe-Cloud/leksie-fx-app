@@ -24,6 +24,18 @@
 
 The run also uploaded the Android test reports as artifact `android-test-reports-c1004fc9078fca9b4bfabb74dbb421bde684ba21` (ID `17917794123`).
 
+## Latest responsive UI validation
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Kotlin JVM tests, Android lint and ARM64/x86_64 debug APK build | Passed | [Android CI run 52051052922](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52051052922) |
+| Native DSP host tests | Passed (1 CTest executable, 0 failures) | [Android CI run 52051052922](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52051052922) |
+| Compose instrumentation smoke | Passed (8/8 tests) on Android API 35 x86_64 emulator | [Manual emulator job in run 52051052922](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52051052922) |
+| Installable debug APK artifact | Produced; versionName 0.4.0, versionCode 4; 19,336,922-byte Actions artifact | [BeatFlux-v0.4.0-a1e16e4-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52051052922/artifacts/17951639172) |
+| Android test reports | Uploaded | [android-test-reports-a1e16e46be2d33101709adb929df8bbadb2623eb](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52051052922/artifacts/17951663909) |
+
+The emulator runner retried ADB startup while booting. It recovered, started all eight tests, and finished with zero skipped or failed tests. The debug APK is an installable CI build, not a signed release.
+
 ## Physical hardware
 
 Not run. Galaxy Tab A9+, Android version, UCA202 route negotiation, DJM-900NXS SEND/RETURN, RX3 routing, charging/OTG, TalkBack acceptance, physical round-trip latency, 30-minute and two-hour stability remain open. The host drift test covers synthetic ±1500 ppm clock offsets and does not establish hardware clock offset, latency or live stability. Use `hardware-test-plan.md` and record results here before describing the app as hardware-validated.
