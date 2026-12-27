@@ -3,6 +3,7 @@
 ## 0.5.2 (pre-release) — Android audio picker compatibility
 
 - Allow audio files whose Android document provider reports a generic MIME type to be selected; the decoder validates selected content.
+- Add Android instrumentation coverage for the sample picker MIME filter.
 - Bump the Android version to 0.5.2 (versionCode 7).
 
 ## 0.5.1 (pre-release) — QR-assisted local transfer

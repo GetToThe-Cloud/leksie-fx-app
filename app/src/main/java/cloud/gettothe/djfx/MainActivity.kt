@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
+internal val sampleAudioPickerMimeTypes = arrayOf("*/*")
+
 class MainActivity : ComponentActivity() {
     private lateinit var audioController: AudioController
     private lateinit var sampleTransferServer: LocalSampleTransferServer
@@ -69,7 +71,7 @@ class MainActivity : ComponentActivity() {
                     confirmButton = {
                         TextButton(onClick = {
                             confirmReplace = false
-                            audioPicker.launch(arrayOf("*/*"))
+                            audioPicker.launch(sampleAudioPickerMimeTypes)
                         }) { Text("CHOOSE FILE") }
                     },
                     dismissButton = {
@@ -143,7 +145,7 @@ class MainActivity : ComponentActivity() {
                     sampleTarget = index
                     val pad = state.banks.firstOrNull { it.id == bankId }?.pads?.getOrNull(index)
                     if (pad?.sourceUri != null) confirmReplace = true
-                    else audioPicker.launch(arrayOf("*/*"))
+                    else audioPicker.launch(sampleAudioPickerMimeTypes)
                 },
                 onClearSample = audioController::clearPad,
                 onSetPage = audioController::selectPage,
