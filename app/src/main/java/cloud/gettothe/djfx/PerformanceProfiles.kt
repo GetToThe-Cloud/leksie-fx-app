@@ -27,6 +27,8 @@ internal data class FxSnapshot(
     val breakMode: BreakFxMode = BreakFxMode.OFF,
     val breakAmount: Float = 0.45f,
     val breakDivision: Int = 1,
+    val amount: Float = 1f,
+    val feedback: Float = 0.35f,
 ) {
     fun normalized() = copy(
         effect = effect.coerceIn(0, 2),
@@ -39,6 +41,8 @@ internal data class FxSnapshot(
         beatRepeatDivision = beatRepeatDivision.coerceIn(0, 3),
         breakAmount = breakAmount.safeRange(0f, 1f, 0.45f),
         breakDivision = breakDivision.coerceIn(0, 2),
+        amount = amount.safeRange(0f, 1f, 1f),
+        feedback = feedback.safeRange(0f, 0.95f, 0.35f),
     )
 }
 
@@ -78,6 +82,7 @@ internal data class SavedPerformanceProfiles(
 internal fun PerformanceState.fxSnapshot() = FxSnapshot(
     effect, wet, cutoffHz, delayBeats, isolatorEnabled, lowBandDb, midBandDb, highBandDb,
     beatRepeatEnabled, beatRepeatDivision, breakMode, breakAmount, breakDivision,
+    fxAmount, feedback,
 ).normalized()
 
 internal fun defaultComboPresets(): List<ComboPreset> = listOf(
@@ -190,6 +195,8 @@ internal object PerformanceProfileCodec {
         p.setProperty(prefix + "fx.break", safe.breakMode.name)
         p.setProperty(prefix + "fx.breakAmount", safe.breakAmount.toString())
         p.setProperty(prefix + "fx.breakDivision", safe.breakDivision.toString())
+        p.setProperty(prefix + "fx.amount", safe.amount.toString())
+        p.setProperty(prefix + "fx.feedback", safe.feedback.toString())
     }
 
     private fun readFx(p: Properties, prefix: String) = FxSnapshot(
@@ -207,10 +214,13 @@ internal object PerformanceProfileCodec {
             .getOrDefault(BreakFxMode.OFF),
         breakAmount = p.float(prefix + "fx.breakAmount", 0.45f),
         breakDivision = p.int(prefix + "fx.breakDivision", 1),
+        amount = p.float(prefix + "fx.amount", 1f),
+        feedback = p.float(prefix + "fx.feedback", 0.35f),
     ).normalized()
 
     private fun writePad(p: Properties, prefix: String, pad: PadInfo) {
         p.setProperty(prefix + "name", pad.name)
+        p.setProperty(prefix + "sourceName", pad.sourceName.orEmpty())
         p.setProperty(prefix + "uri", pad.sourceUri.orEmpty())
         p.setProperty(prefix + "color", pad.colorArgb.toString())
         p.setProperty(prefix + "gain", pad.gain.toString())
@@ -230,6 +240,7 @@ internal object PerformanceProfileCodec {
     private fun readPad(p: Properties, prefix: String, fallback: PadInfo) = PadInfo(
         index = fallback.index,
         name = p.getProperty(prefix + "name", fallback.name),
+        sourceName = p.getProperty(prefix + "sourceName")?.takeIf(String::isNotBlank),
         sourceUri = p.getProperty(prefix + "uri")?.takeIf(String::isNotBlank),
         colorArgb = p.int(prefix + "color", fallback.colorArgb),
         gain = p.float(prefix + "gain", fallback.gain),

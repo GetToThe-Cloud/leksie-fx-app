@@ -38,6 +38,7 @@ internal object BankArchive {
         safeBank.pads.forEach { pad ->
             val prefix = "pad.${pad.index}."
             properties.setProperty(prefix + "name", pad.name)
+            pad.sourceName?.let { properties.setProperty(prefix + "sourceName", it.take(128)) }
             properties.setProperty(prefix + "color", pad.colorArgb.toString())
             properties.setProperty(prefix + "gain", pad.gain.toString())
             properties.setProperty(prefix + "trimStart", pad.trimStart.toString())
@@ -101,6 +102,7 @@ internal object BankArchive {
                 val pad = PadInfo(
                     index = index,
                     name = required(props, prefix + "name"),
+                    sourceName = props.getProperty(prefix + "sourceName")?.take(128),
                     colorArgb = required(props, prefix + "color").toIntOrNull()
                         ?: throw IllegalArgumentException("Pad $index has an invalid color"),
                     gain = required(props, prefix + "gain").toFloatOrNull()

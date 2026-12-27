@@ -28,6 +28,7 @@ internal data class PadInfo(
     val loaded: Boolean = false,
     val loading: Boolean = false,
     val sourceUri: String? = null,
+    val sourceName: String? = null,
     val colorArgb: Int = PAD_COLORS[index.mod(PAD_COLORS.size)],
     val gain: Float = 1f,
     val trimStart: Float = 0f,
@@ -84,7 +85,12 @@ internal fun defaultBanks(): List<SamplerBank> = listOf(
 
 internal fun defaultPads(): List<PadInfo> = (0 until 16).map(::defaultPad)
 
-private fun defaultPad(index: Int): PadInfo = PadInfo(index, "PAD %02d".format(index + 1))
+private val QUICK_PAD_NAMES = listOf("HORN", "CLAP", "RISER", "JINGLE")
+
+private fun defaultPad(index: Int): PadInfo = PadInfo(
+    index,
+    QUICK_PAD_NAMES.getOrNull(index) ?: "PAD %02d".format(index + 1),
+)
 
 private val PAD_COLORS = intArrayOf(
     0xFF245B61.toInt(), 0xFF4A3F72.toInt(), 0xFF6B4828.toInt(), 0xFF53343D.toInt(),

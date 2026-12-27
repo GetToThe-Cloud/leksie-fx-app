@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Responsive performance UI
+
+- Add a dark/light BeatFlux design system, shared route/meter/BPM top bar and tablet/phone responsive layouts.
+- Add the Full FX amount dial, six mode selectors, time/feedback/wet controls, EQ faders, beat divisions, quick pads and release actions.
+- Add a dedicated sampler dashboard with bank navigation, 4/8/16 layouts, edit/lock controls, sample level and Stop All.
+- Keep advanced FX, saved combinations and beat-phase visualization available in an expandable panel; Stop All remains reachable while on Full FX.
+- Add dark/light tablet previews, a phone preview and Compose UI coverage. Physical device layout and audio checks remain open.
+
 ## 0.4.0 — Break FX, sampler editing and show tools
 
 - Add live-input echo, reverb, gate, stutter, roll and reverse-roll break effects, plus echo out, vinyl brake and backspin releases.

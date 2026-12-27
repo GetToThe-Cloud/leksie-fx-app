@@ -6,7 +6,6 @@
 namespace djfx {
 namespace {
 constexpr float kPi = 3.14159265358979323846f;
-constexpr float kFeedback = 0.35f;
 constexpr float kWetSmoothing = 1.0f / 128.0f;
 }
 
@@ -18,8 +17,16 @@ DspCore::DspCore(int sampleRate)
 }
 
 void DspCore::setParameters(FxType type, float wet, float cutoffHz, float delayMs) noexcept {
+    setParameters(type, 1.0f, wet, 0.35f, cutoffHz, delayMs);
+}
+
+void DspCore::setParameters(FxType type, float amount, float wet, float feedback,
+                            float cutoffHz, float delayMs) noexcept {
     requestedType_.store(static_cast<int>(type), std::memory_order_relaxed);
     requestedWet_.store(std::isfinite(wet) ? std::clamp(wet, 0.0f, 1.0f) : 0.0f, std::memory_order_relaxed);
+    requestedAmount_.store(std::isfinite(amount) ? std::clamp(amount, 0.0f, 1.0f) : 1.0f, std::memory_order_relaxed);
+    requestedFeedback_.store(std::isfinite(feedback) ? std::clamp(feedback, 0.0f, 0.95f) : 0.35f,
+                             std::memory_order_relaxed);
     requestedCutoffHz_.store(std::isfinite(cutoffHz)
                                  ? std::clamp(cutoffHz, 25.0f, static_cast<float>(sampleRate_) * 0.45f)
                                  : 1200.0f,
@@ -38,6 +45,8 @@ void DspCore::beginBlock() noexcept {
     targetWet_ = requestedBypass_.load(std::memory_order_relaxed)
                      ? 0.0f
                      : requestedWet_.load(std::memory_order_relaxed);
+    targetAmount_ = requestedAmount_.load(std::memory_order_relaxed);
+    targetFeedback_ = requestedFeedback_.load(std::memory_order_relaxed);
     targetCutoffHz_ = requestedCutoffHz_.load(std::memory_order_relaxed);
     targetDelayMs_ = requestedDelayMs_.load(std::memory_order_relaxed);
     const float cutoff = std::clamp(targetCutoffHz_, 25.0f, static_cast<float>(sampleRate_) * 0.45f);
@@ -50,6 +59,8 @@ StereoFrame DspCore::process(float inputLeft, float inputRight) noexcept {
     const float left = std::isfinite(inputLeft) ? inputLeft : 0.0f;
     const float right = std::isfinite(inputRight) ? inputRight : 0.0f;
     currentWet_ += (targetWet_ - currentWet_) * kWetSmoothing;
+    currentAmount_ += (targetAmount_ - currentAmount_) * kWetSmoothing;
+    currentFeedback_ += (targetFeedback_ - currentFeedback_) * kWetSmoothing;
 
     float effectedLeft = left;
     float effectedRight = right;
@@ -75,13 +86,14 @@ StereoFrame DspCore::process(float inputLeft, float inputRight) noexcept {
         const std::size_t readIndex = (delayWrite_ + delayLeft_.size() - delayFrames) % delayLeft_.size();
         effectedLeft = delayLeft_[readIndex];
         effectedRight = delayRight_[readIndex];
-        delayLeft_[delayWrite_] = left + effectedLeft * kFeedback;
-        delayRight_[delayWrite_] = right + effectedRight * kFeedback;
+        delayLeft_[delayWrite_] = left + effectedLeft * currentFeedback_;
+        delayRight_[delayWrite_] = right + effectedRight * currentFeedback_;
         delayWrite_ = (delayWrite_ + 1U) % delayLeft_.size();
     }
 
-    return {limit(left * (1.0f - currentWet_) + effectedLeft * currentWet_),
-            limit(right * (1.0f - currentWet_) + effectedRight * currentWet_)};
+    const float wet = currentWet_ * currentAmount_;
+    return {limit(left * (1.0f - wet) + effectedLeft * wet),
+            limit(right * (1.0f - wet) + effectedRight * wet)};
 }
 
 void DspCore::reset() noexcept {
@@ -95,6 +107,8 @@ void DspCore::reset() noexcept {
     hpPrevOutputLeft_ = 0.0f;
     hpPrevOutputRight_ = 0.0f;
     currentWet_ = 0.0f;
+    currentAmount_ = 1.0f;
+    currentFeedback_ = targetFeedback_;
 }
 
 float DspCore::limit(float value) noexcept {

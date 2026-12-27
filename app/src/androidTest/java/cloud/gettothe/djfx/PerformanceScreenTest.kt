@@ -26,13 +26,36 @@ class PerformanceScreenTest {
     @Test
     fun corePerformanceControlsAreVisible() {
         composeRule.onNodeWithText("BEATFLUX").assertIsDisplayed()
-        composeRule.onNodeWithTag("stop-all-samples").assertIsDisplayed()
-        composeRule.onNodeWithTag("start-live").assertIsDisplayed()
+        composeRule.onNodeWithTag("input-meter").assertIsDisplayed()
+        composeRule.onNodeWithTag("output-meter").assertIsDisplayed()
+        composeRule.onNodeWithTag("bpm-field").assertIsDisplayed()
+        composeRule.onNodeWithTag("tap-tempo").assertIsDisplayed()
+        composeRule.onNodeWithTag("fx-amount-dial").assertIsDisplayed()
+        composeRule.onNodeWithTag("fx-mode-filter").assertIsDisplayed()
+        composeRule.onNodeWithTag("fx-mode-echo").assertIsDisplayed()
+        composeRule.onNodeWithTag("fx-mode-reverb").assertIsDisplayed()
+        composeRule.onNodeWithTag("fx-time").assertExists()
+        composeRule.onNodeWithTag("fx-feedback").assertExists()
+        composeRule.onNodeWithTag("fx-wet-dry").assertExists()
         composeRule.onNodeWithTag("fx-bypass").assertIsDisplayed()
+        composeRule.onNodeWithTag("stop-all-samples").assertIsDisplayed()
+        composeRule.onNodeWithTag("advanced-fx-toggle").performClick()
         composeRule.onNodeWithTag("beat-phase-visualizer").assertExists()
         composeRule.onNodeWithTag("combo-save").assertExists()
+
+        composeRule.onNodeWithTag("open-settings").performClick()
+        composeRule.onNodeWithTag("start-live").assertExists()
         composeRule.onNodeWithTag("scene-save").assertExists()
         composeRule.onNodeWithTag("route-profile-save").assertExists()
+    }
+
+    @Test
+    fun themeCanChangeWithoutHidingSharedStatusControls() {
+        composeRule.onNodeWithTag("theme-toggle").performClick()
+        composeRule.onNodeWithTag("input-meter").assertIsDisplayed()
+        composeRule.onNodeWithTag("bpm-field").assertIsDisplayed()
+        composeRule.onNodeWithTag("theme-toggle").performClick()
+        composeRule.onNodeWithTag("fx-bypass").assertIsDisplayed()
     }
 
     @Test
@@ -75,13 +98,17 @@ class PerformanceScreenTest {
     @Test
     fun samplerEditModeOpensPerPadControls() {
         composeRule.onNodeWithText("SAMPLER").performClick()
-        assertTagDoesNotExist("input-meter")
-        assertTagDoesNotExist("bpm-field")
+        composeRule.onNodeWithTag("input-meter").assertIsDisplayed()
+        composeRule.onNodeWithTag("output-meter").assertIsDisplayed()
+        composeRule.onNodeWithTag("bpm-field").assertIsDisplayed()
         composeRule.onNodeWithTag("edit-mode").performClick()
         composeRule.onNodeWithTag("edit-pad").performClick()
-        composeRule.onNodeWithText("EDIT PAD 1").assertIsDisplayed()
+        composeRule.onNodeWithText("EDIT PAD 01 — HORN").assertIsDisplayed()
         composeRule.onNodeWithText("TRIM START").assertIsDisplayed()
         composeRule.onNodeWithText("FADE OUT").assertIsDisplayed()
+        composeRule.onNodeWithText("PLAY MODE").assertExists()
+        composeRule.onNodeWithText("RETRIGGER").assertExists()
+        composeRule.onNodeWithText("QUANTIZE").assertExists()
         composeRule.onNodeWithText("PITCH").assertIsDisplayed()
         composeRule.onNodeWithText("REVERSE").assertIsDisplayed()
         composeRule.onNodeWithTag("slice-2").assertExists()

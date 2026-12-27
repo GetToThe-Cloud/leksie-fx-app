@@ -210,10 +210,13 @@ public:
         return result;
     }
 
-    void setFx(int type, float wet, float cutoffHz, float delayMs, bool bypassed) noexcept {
+    void setFx(int type, float amount, float wet, float feedback,
+               float cutoffHz, float delayMs, bool bypassed) noexcept {
         const auto safeType = type >= 0 && type <= 2 ? static_cast<djfx::FxType>(type) : djfx::FxType::LowPass;
-        dsp_.setParameters(safeType, wet, cutoffHz, delayMs);
-        sampleDsp_.setParameters(safeType, wet, cutoffHz, delayMs);
+        dsp_.setParameters(safeType, amount, wet, feedback, cutoffHz, delayMs);
+        sampleDsp_.setParameters(safeType, amount, wet, feedback, cutoffHz, delayMs);
+        breakFeedback_.store(std::isfinite(feedback) ? std::clamp(feedback, 0.0f, 0.95f) : 0.35f,
+                             std::memory_order_relaxed);
         dsp_.setBypass(bypassed);
         sampleDsp_.setBypass(bypassed);
     }
@@ -364,7 +367,8 @@ public:
         beatRepeat_.beginBlock(currentBpm);
         buildup_.beginBlock(currentBpm);
         breakRelease_.configure(static_cast<djfx::BreakMode>(breakMode_.load(std::memory_order_relaxed)),
-            breakAmount_.load(std::memory_order_relaxed), breakDivision_.load(std::memory_order_relaxed), currentBpm);
+            breakAmount_.load(std::memory_order_relaxed), breakDivision_.load(std::memory_order_relaxed), currentBpm,
+            breakFeedback_.load(std::memory_order_relaxed));
         auto* output = static_cast<float*>(audioData);
         double sum = 0.0;
         double sampleSum = 0.0;
@@ -556,6 +560,7 @@ private:
     std::atomic<int> bpm_{120};
     std::atomic<int> breakMode_{0};
     std::atomic<float> breakAmount_{0.45f};
+    std::atomic<float> breakFeedback_{0.35f};
     std::atomic<int> breakDivision_{1};
     std::atomic<float> outputGainTarget_{0.25f};
     float outputGainCurrent_ = 0.0f;
@@ -664,9 +669,12 @@ Java_cloud_gettothe_djfx_NativeAudio_nativePadProgress(JNIEnv* env, jobject, jlo
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_cloud_gettothe_djfx_NativeAudio_nativeSetFx(JNIEnv*, jobject, jlong handle, jint type, jfloat wet,
-                                                  jfloat cutoffHz, jfloat delayMs, jboolean bypassed) {
-    if (auto* engine = getEngine(handle)) engine->setFx(type, wet, cutoffHz, delayMs, bypassed == JNI_TRUE);
+Java_cloud_gettothe_djfx_NativeAudio_nativeSetFx(JNIEnv*, jobject, jlong handle, jint type, jfloat amount,
+                                                  jfloat wet, jfloat feedback, jfloat cutoffHz,
+                                                  jfloat delayMs, jboolean bypassed) {
+    if (auto* engine = getEngine(handle)) {
+        engine->setFx(type, amount, wet, feedback, cutoffHz, delayMs, bypassed == JNI_TRUE);
+    }
 }
 
 extern "C" JNIEXPORT jintArray JNICALL

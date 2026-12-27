@@ -36,6 +36,9 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 2. Repeat start, stop and sampler-only start 20 times. While stopped, switch between the app, Home and screen off/on. Confirm the engine restarts only after an explicit Start.
 3. Enable Android TalkBack. Navigate the route selectors, Start, Stop, meters, FX controls and sampler pads. Confirm the meters announce peak/RMS state, pad labels and playback state are read, and a pad can be triggered or selected with TalkBack.
 4. While running, remove the selected UCA202 route and verify immediate mute/stop with a visible message. Reconnect and confirm audio stays stopped until explicit Start. Repeat with input and output disconnects separately, then test permission revocation and audio-focus loss.
+5. On the Tab A9+ in landscape, verify all sixteen sampler pads, bank controls, sample output meter, sample level and Stop All fit without scrolling. Check 4/8-pad paging and confirm assignments remain in their original slots.
+6. On a phone-sized Android display, check portrait and landscape layouts. Confirm the shared route, meters, page tabs and BPM/TAP remain reachable and that FX controls and Stop All are not clipped.
+7. Switch dark/light themes and navigate between FX and Sampler while audio is running. Confirm the engine, BPM, active bank and pad state continue without a restart or trigger.
 
 ## 5. Routing-specific acceptance
 

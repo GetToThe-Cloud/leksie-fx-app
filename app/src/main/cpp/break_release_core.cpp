@@ -39,10 +39,11 @@ void BreakReleaseCore::reset() noexcept {
     previousMode_ = mode_;
 }
 
-void BreakReleaseCore::configure(BreakMode mode, float amount, int divisionIndex, int bpm) noexcept {
+void BreakReleaseCore::configure(BreakMode mode, float amount, int divisionIndex, int bpm, float feedback) noexcept {
     if (static_cast<int>(mode) < 0 || static_cast<int>(mode) > 6) mode = BreakMode::Off;
     mode_ = mode;
     amount_ = std::isfinite(amount) ? std::clamp(amount, 0.0f, 1.0f) : 0.0f;
+    feedback_ = std::isfinite(feedback) ? std::clamp(feedback, 0.0f, 0.95f) : 0.35f;
     divisionIndex_ = std::clamp(divisionIndex, 0, 2);
     bpm_ = std::clamp(bpm, 40, 240);
     if (mode_ != previousMode_) {
@@ -92,7 +93,7 @@ StereoFrame BreakReleaseCore::processEcho(float left, float right, bool reverb) 
     const float delayedRight = delay_[read * 2U + 1U];
     float wetLeft = delayedLeft;
     float wetRight = delayedRight;
-    const float feedback = 0.15f + amount_ * (reverb ? 0.62f : 0.72f);
+    const float feedback = 0.08f + feedback_ * (reverb ? 0.82f : 0.9f);
     if (reverb) {
         const auto secondDelay = std::max<std::size_t>(1U, delayFrames * 3U / 4U);
         const auto secondRead = (delayWrite_ + kDelayFrames - secondDelay) % kDelayFrames;

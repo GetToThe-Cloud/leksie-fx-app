@@ -1,7 +1,9 @@
 package cloud.gettothe.djfx
 
+import cloud.gettothe.djfx.ui.theme.AppThemeMode
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -19,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : ComponentActivity() {
     private lateinit var audioController: AudioController
@@ -28,6 +31,15 @@ class MainActivity : ComponentActivity() {
         audioController = AudioController(this)
         setContent {
             val state by audioController.state.collectAsState()
+            androidx.compose.runtime.SideEffect {
+                val light = state.themeMode == AppThemeMode.LIGHT
+                window.statusBarColor = AndroidColor.parseColor(if (light) "#F8FAFC" else "#0F1115")
+                window.navigationBarColor = AndroidColor.parseColor(if (light) "#F8FAFC" else "#0F1115")
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
+                }
+            }
             var sampleTarget by remember { mutableIntStateOf(state.selectedPad) }
             var sampleTargetBankId by remember { mutableStateOf(state.activeBankId) }
             var exportBankId by remember { mutableStateOf(state.activeBankId) }
@@ -87,6 +99,8 @@ class MainActivity : ComponentActivity() {
                 onSelectOutput = audioController::selectOutput,
                 onEffect = audioController::setEffect,
                 onWet = audioController::setWet,
+                onFxAmount = audioController::setFxAmount,
+                onFeedback = audioController::setFeedback,
                 onCutoff = audioController::setCutoff,
                 onDelayBeats = audioController::setDelayBeats,
                 onBpm = audioController::setBpm,
@@ -127,6 +141,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onClearSample = audioController::clearPad,
                 onSetPage = audioController::selectPage,
+                onThemeMode = audioController::setThemeMode,
                 onSetPadLayout = audioController::setPadLayout,
                 onSetPadPage = audioController::setPadPage,
                 onSetEditMode = audioController::setEditMode,

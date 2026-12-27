@@ -1,5 +1,6 @@
 package cloud.gettothe.djfx
 
+import cloud.gettothe.djfx.ui.theme.AppThemeMode
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -101,6 +102,8 @@ internal data class PerformanceState(
     val outputGain: Float = 0.25f,
     val effect: Int = 2,
     val wet: Float = 0.35f,
+    val fxAmount: Float = 1f,
+    val feedback: Float = 0.35f,
     val cutoffHz: Float = 1_200f,
     val delayBeats: Float = 0.25f,
     val bpm: Int = 120,
@@ -125,6 +128,7 @@ internal data class PerformanceState(
     val routeProfiles: List<RouteProfile> = emptyList(),
     val selectedRouteProfileId: String? = null,
     val routeProfileWarning: String? = null,
+    val themeMode: AppThemeMode = AppThemeMode.DARK,
     val buildupArmed: Boolean = false,
     val buildupRunning: Boolean = false,
     val buildupBars: Int = 4,
@@ -139,6 +143,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
     private val prefs = appContext.getSharedPreferences("sample-bank-v2", Context.MODE_PRIVATE)
     private val legacyPrefs = appContext.getSharedPreferences("sample-bank-v1", Context.MODE_PRIVATE)
     private val profilePrefs = appContext.getSharedPreferences("performance-profiles-v1", Context.MODE_PRIVATE)
+    private val uiPrefs = appContext.getSharedPreferences("beatflux-ui-v1", Context.MODE_PRIVATE)
     private val storedProfiles = loadProfiles()
     private val decoder = SampleDecoder(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -170,6 +175,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
             selectedComboPresetId = storedProfiles.presets.firstOrNull()?.id,
             scenes = storedProfiles.scenes,
             routeProfiles = storedProfiles.routes,
+            themeMode = AppThemeMode.fromStored(uiPrefs.getString("theme", null)),
         ),
     )
     val state: StateFlow<PerformanceState> = _state.asStateFlow()
@@ -280,7 +286,9 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
             NativeAudio.nativeSetFx(
                 nativeHandle,
                 _state.value.effect,
+                _state.value.fxAmount,
                 _state.value.wet,
+                _state.value.feedback,
                 _state.value.cutoffHz,
                 delayMs(_state.value),
                 _state.value.bypassed,
@@ -320,6 +328,10 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
 
     fun setEffect(effect: Int) = updateFx { it.copy(effect = effect.coerceIn(0, 2)) }
     fun setWet(value: Float) = updateFx { it.copy(wet = value.coerceIn(0f, 1f)) }
+
+    fun setFxAmount(value: Float) = updateFx { it.copy(fxAmount = value.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f) }
+
+    fun setFeedback(value: Float) = updateFx { it.copy(feedback = value.takeIf(Float::isFinite)?.coerceIn(0f, 0.95f) ?: 0.35f) }
     fun setCutoff(value: Float) = updateFx { it.copy(cutoffHz = value.coerceIn(60f, 12_000f)) }
     fun setDelayBeats(value: Float) = updateFx { it.copy(delayBeats = value.coerceIn(0.125f, 0.5f)) }
 
@@ -591,6 +603,11 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         _state.update { it.copy(page = page) }
     }
 
+    fun setThemeMode(mode: AppThemeMode) {
+        uiPrefs.edit().putString("theme", mode.name).apply()
+        _state.update { it.copy(themeMode = mode) }
+    }
+
     fun setPadLayout(layout: Int) {
         if (layout !in setOf(4, 8, 16)) return
         _state.update { it.copy(padLayout = layout, padPage = 0) }
@@ -635,14 +652,14 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         if (index !in 0..15) return
         updateBankPad(bankId, index) { current ->
             edited.copy(index = index, loaded = current.loaded, loading = current.loading,
-                sourceUri = current.sourceUri).normalized()
+                sourceUri = current.sourceUri, sourceName = current.sourceName).normalized()
         }
     }
 
     fun clearPad(bankId: String, index: Int) {
         if (index !in 0..15 || _state.value.banks.none { it.id == bankId }) return
         val active = _state.value.activeBankId == bankId
-        updateBankPad(bankId, index) { it.copy(sourceUri = null, loaded = false, loading = false) }
+        updateBankPad(bankId, index) { it.copy(sourceUri = null, sourceName = null, loaded = false, loading = false) }
         if (active) commandExecutor.execute { NativeAudio.nativeClearSample(nativeHandle, index) }
     }
 
@@ -730,7 +747,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                 updateBankPad(bankId, index) { current ->
                     current.copy(
                         name = if (current.name.startsWith("PAD ")) decoded.name.take(28) else current.name,
-                        sourceUri = uri.toString(), loaded = active, loading = false,
+                        sourceUri = uri.toString(), sourceName = decoded.name.take(128), loaded = active, loading = false,
                         waveform = decoded.waveform,
                     ).normalized()
                 }
@@ -775,7 +792,8 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                     }
                     loadedSources[uriText] = pad.index to decoded.waveform
                     updateBankPad(bankId, pad.index) {
-                        it.copy(loaded = true, loading = false, waveform = decoded.waveform)
+                        it.copy(loaded = true, loading = false, waveform = decoded.waveform,
+                            sourceName = it.sourceName ?: decoded.name.take(128))
                     }
                 } catch (failure: Exception) {
                     if (token != bankLoadGeneration.get()) return@launch
@@ -1002,6 +1020,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
             index = index,
             name = prefs.getString(key + "name", fallback.name) ?: fallback.name,
             sourceUri = prefs.getString(key + "uri", null),
+            sourceName = prefs.getString(key + "sourceName", null),
             colorArgb = prefs.getInt(key + "color", fallback.colorArgb),
             gain = prefs.getFloat(key + "gain", 1f),
             trimStart = prefs.getFloat(key + "trimStart", 0f),
@@ -1039,6 +1058,7 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
                 val key = "bank.${bank.id}.pad.${pad.index}."
                 edit.putString(key + "name", pad.name)
                 edit.putString(key + "uri", pad.sourceUri)
+                edit.putString(key + "sourceName", pad.sourceName)
                 edit.putInt(key + "color", pad.colorArgb)
                 edit.putFloat(key + "gain", pad.gain)
                 edit.putFloat(key + "trimStart", pad.trimStart)
@@ -1081,7 +1101,9 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
         NativeAudio.nativeSetFx(
             nativeHandle,
             current.effect,
+            current.fxAmount,
             current.wet,
+            current.feedback,
             current.cutoffHz,
             delayMs(current),
             current.bypassed,
@@ -1264,6 +1286,8 @@ internal class AudioController(context: Context) : AudioDeviceCallback(), AudioM
 private fun PerformanceState.withFx(snapshot: FxSnapshot) = copy(
     effect = snapshot.effect,
     wet = snapshot.wet,
+    fxAmount = snapshot.amount,
+    feedback = snapshot.feedback,
     cutoffHz = snapshot.cutoffHz,
     delayBeats = snapshot.delayBeats,
     isolatorEnabled = snapshot.isolatorEnabled,

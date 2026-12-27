@@ -24,6 +24,13 @@ Public source for an offline-first native Android performance effects processor 
 - Per-pad waveform preview, trim range, reverse and semitone pitch. Split one loaded sample across 2, 4 or 8 consecutive pads.
 - Save and recall scenes with BPM, FX, sample levels, active bank and all pad settings. Save route profiles by device labels; selecting a profile never starts audio automatically.
 
+## Responsive performance UI
+
+- Material 3 dark and light themes with a shared actual-route, stream-rate, meter and BPM/TAP top bar.
+- Full FX dashboard with a dial, filter/echo/reverb/noise/spiral/roll controls, three-band EQ, quick pads and release effects.
+- Dedicated sampler dashboard with adaptive tablet pad sizing, 4/8/16 layouts, edit/lock and persistent Stop All.
+- Compact layouts remain available on phone screens; layout breakpoints, native range limits and hardware checks are documented in [ui-implementation.md](docs/ui-implementation.md).
+
 ## Build
 
 Requirements: JDK 17, Android SDK Platform 36, Android NDK `27.2.12479018`, CMake `3.22.1`, and the SDK licenses accepted. The Gradle Wrapper pins Gradle 8.13 and its published SHA-256 checksum.
@@ -42,7 +49,7 @@ The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the de
 4. Open **SAMPLER → EDIT MODE → EDIT PAD → LOAD AUDIO** to assign a file. Empty pads are selectable before an audio route starts. Replacing an assigned file asks for confirmation.
 5. **FX BYPASS** bypasses only the DSP effect and keeps dry audio and samples. **STOP ALL SAMPLES** stops sample voices. **PANIC MUTE** mutes the app's output; it is not a hardware fail-through.
 
-See [sampler guide and archive format](docs/sampler.md), [audio routing](docs/audio-routing.md), [hardware test plan](docs/hardware-test-plan.md), [architecture](docs/architecture.md), [decisions](docs/decisions.md), [release signing](docs/release-signing.md), and [roadmap](docs/roadmap.md).
+See [sampler guide and archive format](docs/sampler.md), [responsive UI notes](docs/ui-implementation.md), [audio routing](docs/audio-routing.md), [hardware test plan](docs/hardware-test-plan.md), [architecture](docs/architecture.md), [decisions](docs/decisions.md), [release signing](docs/release-signing.md), and [roadmap](docs/roadmap.md).
 
 ## Current limits
 

@@ -15,7 +15,7 @@ class BreakReleaseCore final {
 public:
     explicit BreakReleaseCore(int sampleRate) noexcept;
     void reset() noexcept;
-    void configure(BreakMode mode, float amount, int divisionIndex, int bpm) noexcept;
+    void configure(BreakMode mode, float amount, int divisionIndex, int bpm, float feedback = 0.35f) noexcept;
     void triggerRelease(ReleaseFx mode) noexcept;
     StereoFrame process(float left, float right) noexcept;
 
@@ -33,6 +33,7 @@ private:
     BreakMode mode_ = BreakMode::Off;
     BreakMode previousMode_ = BreakMode::Off;
     float amount_ = 0.0f;
+    float feedback_ = 0.35f;
     int divisionIndex_ = 1;
     int bpm_ = 120;
     std::array<float, kDelayFrames * 2U> delay_{};
