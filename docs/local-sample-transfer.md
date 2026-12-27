@@ -3,9 +3,10 @@
 ## Transfer from a Mac or PC
 
 1. Connect the tablet and computer to the same Wi-Fi network. A guest Wi-Fi network that blocks devices from reaching each other will not work.
-2. On the tablet, open **Sampler → TRANSFER → START TRANSFER**.
-3. Copy the temporary address shown by BeatFlux, then open it in Safari, Chrome or another browser on the computer.
-4. Choose files or drag them from Finder/Explorer onto the page. The page shows each upload result.
+2. On the tablet, open **Sampler → TRANSFER → START TRANSFER** and keep BeatFlux in the foreground.
+3. Scan the QR code shown on the tablet with a phone camera or QR reader to open the temporary upload link without typing. If the scanning device is not the Mac/PC, share or hand off the opened link to that computer.
+4. The **COPY LINK (TABLET)** button copies the address to the tablet clipboard only. The full address remains visible as a fallback.
+5. Open the link in Safari, Chrome or another browser on the computer. Choose files or drag them from Finder/Explorer onto the page. The page shows each upload result.
 5. On the tablet, open **Sampler → EDIT → select a pad → LOAD AUDIO** and choose the uploaded file. Android 10 and newer show uploads under **Music/BeatFlux**.
 
 The page accepts WAV, MP3, M4A, AAC, OGG and FLAC up to 8 MiB per file, with a 16-file limit per session. The sampler still decodes only files it can play and currently limits each pad to 10 seconds.

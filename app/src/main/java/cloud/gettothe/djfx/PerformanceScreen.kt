@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +79,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlin.math.roundToInt
 
 @Composable private fun Ink() = MaterialTheme.colorScheme.background
@@ -88,6 +93,44 @@ import kotlin.math.roundToInt
 @Composable private fun Teal() = MaterialTheme.colorScheme.primary
 @Composable private fun Amber() = MaterialTheme.colorScheme.secondary
 @Composable private fun Red() = MaterialTheme.colorScheme.error
+
+@Composable
+internal fun TransferQrCode(url: String) {
+    val matrix = remember(url) {
+        QRCodeWriter().encode(
+            url,
+            BarcodeFormat.QR_CODE,
+            288,
+            288,
+            mapOf(
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                EncodeHintType.MARGIN to 4,
+            ),
+        )
+    }
+    Canvas(
+        Modifier
+            .size(192.dp)
+            .background(Color.White, RoundedCornerShape(8.dp))
+            .semantics { contentDescription = "QR code for the temporary sample upload link" }
+            .testTag("transfer-qr-code"),
+    ) {
+        drawRect(Color.White)
+        val cellWidth = size.width / matrix.width
+        val cellHeight = size.height / matrix.height
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                if (matrix.get(x, y)) {
+                    drawRect(
+                        Color.Black,
+                        topLeft = Offset(x * cellWidth, y * cellHeight),
+                        size = Size(cellWidth, cellHeight),
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun PerformanceScreen(
@@ -239,8 +282,11 @@ internal fun PerformanceScreen(
                             Text("Connect your MacBook or PC and tablet to the same Wi-Fi network. Open the link below in a browser and drag in your audio files.")
                             Text("The temporary link accepts up to 16 files, 8 MiB each, for 15 minutes. It stops when BeatFlux leaves the foreground.")
                             transferState.url?.let { url ->
+                                Text("SCAN TO OPEN", color = Teal(), fontWeight = FontWeight.Bold)
+                                Text("Scan this code with a phone or QR reader to open the upload page without typing.")
+                                TransferQrCode(url)
                                 Text(url, color = Teal(), fontWeight = FontWeight.Bold, modifier = Modifier.testTag("transfer-url"))
-                                TextButton(onClick = { clipboard.setText(AnnotatedString(url)) }) { Text("COPY LINK") }
+                                TextButton(onClick = { clipboard.setText(AnnotatedString(url)) }) { Text("COPY LINK (TABLET)") }
                             }
                             if (transferState.starting) Text("Starting the local Wi-Fi server…")
                             transferState.error?.let { ErrorBanner("TRANSFER", it) }

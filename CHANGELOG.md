@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 (pre-release) — QR-assisted local transfer
+
+- Display a scannable QR code for the active local upload link, with the full URL and tablet clipboard fallback.
+- Bump the Android version to 0.5.1 (versionCode 6).
+
 ## 0.5.0 (pre-release) — Local sample transfer and responsive UI
 
 - Add a temporary foreground-only local Wi-Fi upload page for user-owned samples, using a random session URL and documented file/session limits.
