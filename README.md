@@ -8,7 +8,7 @@ Public source for an offline-first native Android performance effects processor 
 - Native C++17 DSP through Oboe: stereo passthrough, low-pass/high-pass, tempo-division echo, FX bypass, output limiter and independent sampler bus.
 - 16 one-shot pads, offline WAV/MP3 decode through Android MediaCodec, mono/stereo, up to 10 seconds per pad, eight simultaneous voices and stop-all.
 - Gradle/NDK build, JVM tests, native host DSP tests and Actions debug APK artifact.
-- No emulator, USB, round-trip latency or hardware stress result is claimed here yet.
+- Compose UI smoke tests passed on an Android API 35 x86_64 emulator. Physical USB routing, round-trip latency and hardware stress remain unverified.
 
 ## Milestone 2 sampler
 
@@ -39,7 +39,7 @@ Requirements: JDK 17, Android SDK Platform 36, Android NDK `27.2.12479018`, CMak
 ./gradlew.bat testDebugUnitTest lintDebug assembleDebug
 ```
 
-The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the development debug APK, a SHA-256 file, build metadata, and test reports in **Actions → Android CI → Artifacts**. The signed v0.1.0 test release is available on the [public release page](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.1.0). Download a release APK, transfer it to the tablet, then allow installation from that file manager when Android asks. Signed releases use the same application ID and configured stable signing key so a newer release can update an earlier one.
+The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the development debug APK, a SHA-256 file, build metadata, and test reports in **Actions → Android CI → Artifacts**. The signed v0.4.0 APK is available on the [public release page](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.4.0). Download a release APK, transfer it to the tablet, then allow installation from that file manager when Android asks. Signed releases use the same application ID and configured stable signing key so a newer release can update an earlier one.
 
 ## First use
 

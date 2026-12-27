@@ -4,11 +4,22 @@ No physical acceptance test has been run yet. Start at low level in a quiet rehe
 
 ## 1. Install and identify routes
 
-1. Download the latest installable v0.4.0 debug APK artifact from the GitHub Actions run linked from the pull request and install it on the Galaxy Tab A9+. Workflow artifacts expire; this is a debug build, not a signed release APK.
+1. Download the v0.5.0 debug APK artifact from [Android CI run 52092324347](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52092324347/artifacts/17968977465) and install it on a clean test device. Workflow artifacts expire. Debug builds use a different signature from the signed v0.4.0 release and cannot update it in place; uninstalling the signed app can erase its locally stored banks and settings.
 2. Connect the UCA202 through the USB-C OTG adapter/hub. Check whether the tablet can charge at the same time; record hub, charger and cable details.
 3. Open the app and confirm that the UCA202 appears independently as input and output. Record the names shown. Grant microphone permission only when prompted for live input.
 4. Start **SAMPLER TEST** at low level. Import a short user-owned mono file and a stereo file under ten seconds, trigger several pads, and verify that **STOP ALL SAMPLES** stops them. Confirm one-shot playback is not quantized. In pad edit mode, check the waveform against trim start/end, pitch at −12/0/+12 semitones, reverse direction and the 2/4/8-pad split. Confirm a split replaces only consecutive assignments and that each slice plays its trim range.
 5. Stop, reconnect the UCA202, and verify that the device list updates without automatically resuming audio.
+
+## 1A. Local Wi-Fi sample transfer from a MacBook
+
+1. Keep the tablet connected to Wi-Fi. In Sampler, open **TRANSFER → START TRANSFER** and record the tablet's Wi-Fi network and displayed IPv4 link.
+2. Connect the MacBook to that same Wi-Fi network. Open the copied link in Safari or Chrome and upload a user-owned WAV, MP3 or M4A file under 8 MiB. Check the browser's progress and success result.
+3. On Android 10 or newer, confirm the file appears under **Music/BeatFlux**. Use **EDIT → select pad → LOAD AUDIO** to assign it, start sampler output at low level, and verify playback.
+4. Upload a file over 8 MiB and a non-audio extension; confirm both are rejected. Upload two files with the same name and confirm neither overwrites the other.
+5. Press **STOP SERVER** and confirm the URL stops responding. Restart the session and confirm a fresh link works. Send BeatFlux to the background during another session and confirm the server stops.
+6. If the link cannot be opened, verify the router does not isolate wireless clients. Record the tablet Android version, browser/version, Wi-Fi type, filenames, sizes and results.
+
+Android 8 and 9 store uploads in the app-specific Music folder, so verify whether Android's file picker exposes it on the actual device.
 
 ## 2. Live passthrough and effects
 

@@ -39,6 +39,19 @@ The emulator runner retried ADB startup while booting. It recovered, started all
 
 Publication note: GitHub created the v0.4.0 tag at main commit e63abc50c984ecc09ef8e4d4ae518dd40634e92f even though the release form showed the feature branch. The tag-triggered release job was canceled. The signed manual workflow built the attached APK from feature commit 40cdc97bc3b61df7d09c615e7a2df04ca5a092e8. The APK and checksum are the correct v0.4.0 build; the GitHub-generated source archives for tag v0.4.0 do not match that APK.
 
+## v0.5.0 local Wi-Fi transfer validation
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Kotlin JVM tests, Android lint, ARM64/x86_64 debug APK build and native DSP host tests | Passed | [Android CI run 52091815966](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52091815966) |
+| Sample transfer validation unit tests | Passed as part of the Kotlin JVM suite | [Android CI run 52091815966](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52091815966) |
+| Compose instrumentation | Passed, 9/9 tests on Android API 35 x86_64 emulator; zero skipped or failed | [Manual emulator run 52092324347](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52092324347) |
+| Installable debug APK artifact | Produced; versionName 0.5.0, versionCode 5; 19,361,594-byte Actions archive | [BeatFlux-v0.5.0-da04715-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52092324347/artifacts/17968977465) |
+| Android test reports | Uploaded | [android-test-reports-da04715](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52092324347/artifacts/17969421069) |
+| Signed public v0.5.0 release | Not published; the automatic approval review rejected the release-workflow change because it grants persistent release write access and publishes the APK publicly | Existing [signed v0.4.0 release](https://github.com/GetToThe-Cloud/leksie-fx-app/releases/tag/v0.4.0) remains the latest public signed APK |
+
+The debug APK is signed with the debug key, so it cannot update the signed v0.4.0 installation in place. The physical MacBook-to-tablet transfer, app background-stop behavior, MediaStore visibility on the Tab A9+, and physical sample playback remain to be checked using the steps above. No hardware compatibility or live-stability claim is made.
+
 ## Physical hardware
 
 Not run. Galaxy Tab A9+, Android version, UCA202 route negotiation, DJM-900NXS SEND/RETURN, RX3 routing, charging/OTG, TalkBack acceptance, physical round-trip latency, 30-minute and two-hour stability remain open. The host drift test covers synthetic ±1500 ppm clock offsets and does not establish hardware clock offset, latency or live stability. Use `hardware-test-plan.md` and record results here before describing the app as hardware-validated.
