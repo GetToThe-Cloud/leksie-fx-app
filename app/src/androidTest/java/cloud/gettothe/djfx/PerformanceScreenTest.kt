@@ -80,6 +80,16 @@ class PerformanceScreenTest {
     }
 
     @Test
+    fun computerTransferDialogExplainsLocalUpload() {
+        composeRule.onNodeWithText("SAMPLER").performClick()
+        composeRule.onNodeWithTag("sampler-transfer").performClick()
+        composeRule.onNodeWithText("COMPUTER SAMPLE TRANSFER").assertIsDisplayed()
+        composeRule.onNodeWithText("same Wi-Fi network", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("START TRANSFER").assertIsDisplayed()
+        composeRule.onNodeWithText("LOAD AUDIO", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun samplerPageLayoutsKeepAllSixteenAssignmentsReachable() {
         composeRule.onNodeWithText("SAMPLER").performClick()
         composeRule.onNodeWithTag("sampler-pad-grid").assertIsDisplayed()

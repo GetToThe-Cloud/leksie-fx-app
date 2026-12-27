@@ -46,8 +46,10 @@ The debug APK is written under `app/build/outputs/apk/debug/`. CI uploads the de
 1. Connect the UCA202 to the Tab A9+ with a USB-C OTG adapter/hub and connect the RCA output to a LINE/AUX input on the mixer.
 2. Keep the mixer and PA muted or very low. Set the DJ mixer SEND low, start with the app output at its default 25%, then raise levels slowly while checking input/output meters.
 3. Use **START SAMPLER OUTPUT** on the Sampler page (or **SAMPLER TEST** on Full FX) first to confirm output and assigned user audio without opening live input. Use **START LIVE USB** only after selecting the USB input and output and granting audio permission.
-4. Open **SAMPLER → EDIT MODE → EDIT PAD → LOAD AUDIO** to assign a file. Empty pads are selectable before an audio route starts. Replacing an assigned file asks for confirmation.
+4. To transfer from a Mac or PC, open **SAMPLER → TRANSFER**, start the temporary Wi-Fi server, copy its link, and open it in a browser on the same Wi-Fi. Drag audio files onto the page. Then use **SAMPLER → EDIT MODE → EDIT PAD → LOAD AUDIO** to assign an upload. On Android 10 and newer uploads appear under **Music/BeatFlux**. Empty pads are selectable before an audio route starts. Replacing an assigned file asks for confirmation.
 5. **FX BYPASS** bypasses only the DSP effect and keeps dry audio and samples. **STOP ALL SAMPLES** stops sample voices. **PANIC MUTE** mutes the app's output; it is not a hardware fail-through.
+
+The transfer page is a local browser uploader, not a network drive mounted in Finder or Explorer. It has no cloud endpoint or discovery service and stops with the app or after 15 minutes. See the [local sample transfer guide](docs/local-sample-transfer.md).
 
 See [sampler guide and archive format](docs/sampler.md), [responsive UI notes](docs/ui-implementation.md), [audio routing](docs/audio-routing.md), [hardware test plan](docs/hardware-test-plan.md), [architecture](docs/architecture.md), [decisions](docs/decisions.md), [release signing](docs/release-signing.md), and [roadmap](docs/roadmap.md).
 

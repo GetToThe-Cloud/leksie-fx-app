@@ -25,12 +25,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : ComponentActivity() {
     private lateinit var audioController: AudioController
+    private lateinit var sampleTransferServer: LocalSampleTransferServer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         audioController = AudioController(this)
+        sampleTransferServer = LocalSampleTransferServer(this)
         setContent {
             val state by audioController.state.collectAsState()
+            val transferState by sampleTransferServer.state.collectAsState()
             androidx.compose.runtime.SideEffect {
                 val light = state.themeMode == AppThemeMode.LIGHT
                 window.statusBarColor = AndroidColor.parseColor(if (light) "#F8FAFC" else "#0F1115")
@@ -86,6 +89,9 @@ class MainActivity : ComponentActivity() {
 
             PerformanceScreen(
                 state = state,
+                transferState = transferState,
+                onStartTransfer = sampleTransferServer::start,
+                onStopTransfer = sampleTransferServer::stop,
                 onLiveStart = {
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         audioController.startLive()
@@ -164,10 +170,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         if (::audioController.isInitialized) audioController.stop()
+        if (::sampleTransferServer.isInitialized) sampleTransferServer.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
+        if (::sampleTransferServer.isInitialized) sampleTransferServer.close()
         if (::audioController.isInitialized) audioController.close()
         super.onDestroy()
     }

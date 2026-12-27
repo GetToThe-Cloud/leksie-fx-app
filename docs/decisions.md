@@ -34,6 +34,12 @@
 - Pad progress is published as fixed atomic snapshots and sampled by Kotlin at 10 Hz; no callback JNI call, lock or allocation is added.
 - The approved BeatFlux visual identity now appears in the application label and performance header. The separate light theme, settings picker, production launcher artwork and animated splash remain later UI work and do not gate sampler audio behavior.
 
+## Local sample transfer decision
+
+- The owner requested a simple Mac/PC-to-tablet transfer path. Add an opt-in HTTP page started from Sampler, bound to the tablet's Wi-Fi IPv4 address, with a cryptographically random 128-bit URL path, no discovery and no outgoing requests.
+- Bound each upload to 8 MiB, each session to 16 files and 15 minutes. Stop the listener when the activity leaves the foreground. On Android 10+, store audio in the public Music/BeatFlux media collection; older Android versions use the app-specific Music folder to avoid broad storage permission.
+- This is browser drag/drop rather than a mounted Finder/Explorer share. App users still choose uploaded audio through the existing pad LOAD AUDIO picker. The stable app target is API 35; before targeting API 37, add the current Android local-network permission flow.
+
 ## Phase 3 show and sampler additions
 
 - Break/release DSP is a separate fixed-storage stage on the live-input path before sample mixing. Its delay, history and loop rings are constructed with the engine; the Oboe callback only reads/writes those buffers and bounded control values. Sample pads stay on their independent dry/FX bus.

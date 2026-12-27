@@ -24,7 +24,7 @@ The first engine requests matching 48 kHz stereo float streams. It does not sile
 
 The input and output streams use separate Oboe callbacks and a fixed stereo ring. Empty reads emit silence and increment the software ring-underflow counter; full writes drop excess input and increment the software overflow counter. This keeps callbacks bounded and avoids blocking. A bounded adaptive input-consumption correction keeps ring fill near its target, but hardware clock offset and long-run stability remain unverified. These counters do not claim to include every platform xrun.
 
-The app stays in the foreground for performance. Leaving the foreground stops audio. Imported files are selected with the Storage Access Framework; no broad storage permission or internet permission is present. Persistent URI grants and labels are stored locally, and audio is decoded into app memory after launch. A missing URI leaves the pad marked as missing.
+The app stays in the foreground for performance. Leaving the foreground stops audio and the optional sample-transfer listener. Audio is normally selected with the Storage Access Framework; the user may also manually start the local browser uploader. It binds to the active Wi-Fi IPv4 address, uses a temporary random token, writes only user-supplied audio, and never opens an outgoing connection. INTERNET and ACCESS_NETWORK_STATE are declared for this explicitly approved local listener; no broad storage permission is used. Persistent URI grants and labels are stored locally, and audio is decoded into app memory after launch. A missing URI leaves the pad marked as missing.
 
 ## Implemented diagnostics
 
@@ -38,7 +38,7 @@ The app stays in the foreground for performance. Leaving the foreground stops au
 - Output gain starts at 25% (approximately −12 dB). The native output has a soft peak ceiling below full scale.
 - **FX BYPASS** removes the effect mix while retaining dry live audio and samples. **STOP ALL SAMPLES** affects only sample voices. **PANIC MUTE** mutes app output.
 - There is no hardware fail-through. Disconnects, power loss or a crash cannot restore raw mixer signal through the UCA202.
-- No sample or user audio is uploaded. Test tones are not included in this milestone.
+- User audio is not sent to a cloud or remote endpoint. The optional temporary local server only accepts incoming user-selected files while its session is active. Test tones are not included in this milestone.
 
 ## Phase 3 DSP
 

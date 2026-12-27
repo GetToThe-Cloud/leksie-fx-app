@@ -27,7 +27,7 @@ Export creates a ZIP with `manifest.properties` as the first entry and `samples/
 
 Limits are 64 KiB for the manifest, 8 MiB per sample, 72 MiB total and 17 ZIP entries. Imported samples are decoded before they are moved from a temporary app-private directory into their bank. Each sample must still decode as audio supported by Android and be no longer than 10 seconds. An invalid archive is not added as a bank. Export reports an error if a SAF source is no longer available.
 
-The app does not upload samples. Files picked from SAF remain on the device; imported bank audio is copied into app-private storage. Keep the original SAF files available for banks that reference them. Uninstalling or clearing app data removes app-private imported banks and saved assignments.
+The app makes no outgoing sample or cloud uploads. A user can explicitly start the short-lived local Wi-Fi transfer page described in [local sample transfer](local-sample-transfer.md); it saves files under Music/BeatFlux on Android 10 and newer. Files picked from SAF remain on the device; imported bank audio is copied into app-private storage. Keep the original SAF files available for banks that reference them. Uninstalling or clearing app data removes app-private imported banks and saved assignments.
 
 ## Implementation decisions and limits
 

@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -71,6 +72,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -90,6 +92,9 @@ import kotlin.math.roundToInt
 @Composable
 internal fun PerformanceScreen(
     state: PerformanceState,
+    transferState: SampleTransferState = SampleTransferState(),
+    onStartTransfer: () -> Unit = {},
+    onStopTransfer: () -> Unit = {},
     onLiveStart: () -> Unit,
     onTestStart: () -> Unit,
     onStop: () -> Unit,
@@ -148,6 +153,7 @@ internal fun PerformanceScreen(
 ) {
     var editingTarget by remember { mutableStateOf<Pair<String, PadInfo>?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var transferOpen by remember { mutableStateOf(false) }
     var renameBankId by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var deleteBankId by remember { mutableStateOf<String?>(null) }
@@ -186,6 +192,8 @@ internal fun PerformanceScreen(
                         onSetLayout = onSetPadLayout, onSetPadPage = onSetPadPage,
                         onSetEditMode = onSetEditMode, onDucking = onDucking,
                         onImportBank = onImportBank, onExportBank = onExportBank,
+                        transferState = transferState,
+                        onOpenTransfer = { transferOpen = true },
                         onStopSamples = onStopSamples,
                     )
                 } else {
@@ -216,6 +224,42 @@ internal fun PerformanceScreen(
                         stopSamples = onStopSamples,
                     ))
                 }
+            }
+
+            if (transferOpen) {
+                val clipboard = LocalClipboardManager.current
+                AlertDialog(
+                    onDismissRequest = { transferOpen = false },
+                    title = { Text("COMPUTER SAMPLE TRANSFER", color = MaterialTheme.colorScheme.onSurface) },
+                    text = {
+                        Column(
+                            Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("Connect your MacBook or PC and tablet to the same Wi-Fi network. Open the link below in a browser and drag in your audio files.")
+                            Text("The temporary link accepts up to 16 files, 8 MiB each, for 15 minutes. It stops when BeatFlux leaves the foreground.")
+                            transferState.url?.let { url ->
+                                Text(url, color = Teal(), fontWeight = FontWeight.Bold, modifier = Modifier.testTag("transfer-url"))
+                                TextButton(onClick = { clipboard.setText(AnnotatedString(url)) }) { Text("COPY LINK") }
+                            }
+                            if (transferState.starting) Text("Starting the local Wi-Fi server…")
+                            transferState.error?.let { ErrorBanner("TRANSFER", it) }
+                            if (transferState.uploadedFiles > 0) Text("Uploaded ${transferState.uploadedFiles} file(s).")
+                            transferState.lastUploadedName?.let { Text("Latest: $it") }
+                            Text("On the tablet, open Sampler → EDIT → a pad → LOAD AUDIO. On Android 10 and newer, uploads are saved in Music/BeatFlux.")
+                        }
+                    },
+                    confirmButton = {
+                        if (transferState.running || transferState.starting) {
+                            TextButton(onClick = onStopTransfer, modifier = Modifier.testTag("stop-transfer")) { Text("STOP SERVER") }
+                        } else {
+                            TextButton(onClick = onStartTransfer, enabled = !transferState.starting, modifier = Modifier.testTag("start-transfer")) {
+                                Text("START TRANSFER")
+                            }
+                        }
+                    },
+                    dismissButton = { TextButton(onClick = { transferOpen = false }) { Text("DONE") } },
+                )
             }
 
             if (settingsOpen) {
@@ -910,6 +954,8 @@ private fun SamplerPage(
     onDucking: (Boolean, Float, Float, Float) -> Unit,
     onImportBank: () -> Unit,
     onExportBank: (String) -> Unit,
+    transferState: SampleTransferState,
+    onOpenTransfer: () -> Unit,
     onStopSamples: () -> Unit,
 ) {
     val bank = state.banks.firstOrNull { it.id == state.activeBankId }
@@ -957,6 +1003,9 @@ private fun SamplerPage(
             }
             OutlinedButton(onClick = onCreateBank, modifier = Modifier.height(48.dp).testTag("add-bank")) { Text("+ BANK", color = Teal()) }
             OutlinedButton(onClick = onImportBank, modifier = Modifier.height(48.dp).testTag("import-bank")) { Text("IMPORT", color = TextMain()) }
+            OutlinedButton(onClick = onOpenTransfer, modifier = Modifier.height(48.dp).testTag("sampler-transfer")) {
+                Text(if (transferState.running) "TRANSFER ON" else "TRANSFER", color = if (transferState.running) Teal() else TextMain())
+            }
             OutlinedButton(onClick = { bank?.let { onExportBank(it.id) } }, modifier = Modifier.height(48.dp).testTag("export-bank"), enabled = bank != null) { Text("EXPORT", color = TextMain()) }
             Box {
                 OutlinedButton(onClick = { bankMenuExpanded = true }, modifier = Modifier.height(48.dp)) { Text("⋯", color = TextMain()) }
