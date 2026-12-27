@@ -55,3 +55,14 @@ The debug APK is signed with the debug key, so it cannot update the signed v0.5.
 ## Physical hardware
 
 Not run. Galaxy Tab A9+, Android version, UCA202 route negotiation, DJM-900NXS SEND/RETURN, RX3 routing, charging/OTG, TalkBack acceptance, physical round-trip latency, 30-minute and two-hour stability remain open. The host drift test covers synthetic ±1500 ppm clock offsets and does not establish hardware clock offset, latency or live stability. Use `hardware-test-plan.md` and record results here before describing the app as hardware-validated.
+
+## v0.5.3 sampler EQ, duration and layout update
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Kotlin JVM tests, Android lint and ARM64/x86_64 debug APK build | Passed | [Android CI run 52105543897](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52105543897) |
+| Native DSP host tests | Passed | [Android CI run 52105543897](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52105543897) |
+| Installable debug APK artifact | Produced; versionName 0.5.3, versionCode 8; 19,646,224-byte Actions artifact ZIP | [BeatFlux-v0.5.3-1df3418-debug](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52105543897/artifacts/17975175932) |
+| Compose and long-sample decoder instrumentation | Not run; the manual emulator job was skipped | [Android CI run 52105543897](https://github.com/GetToThe-Cloud/leksie-fx-app/actions/runs/52105543897) |
+
+The tests for decoding a 12-second WAV and for expanding four-pad tiles were added but have not yet run on an emulator. Physical tablet EQ response, pad sizing, USB routing and sustained playback remain open. No hardware compatibility, latency or live-stability claim is made.
