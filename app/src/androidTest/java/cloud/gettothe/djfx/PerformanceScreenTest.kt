@@ -27,7 +27,7 @@ class PerformanceScreenTest {
 
     @Test
     fun corePerformanceControlsAreVisible() {
-        composeRule.onNodeWithText("BEATFLUX").assertIsDisplayed()
+        composeRule.onNodeWithText("BeatFlux").assertIsDisplayed()
         composeRule.onNodeWithTag("input-meter").assertIsDisplayed()
         composeRule.onNodeWithTag("output-meter").assertIsDisplayed()
         composeRule.onNodeWithTag("bpm-field").assertIsDisplayed()
@@ -64,14 +64,14 @@ class PerformanceScreenTest {
     fun metersExposeAccessibleNamesAndPadCanBeActivated() {
         composeRule.onNodeWithTag("input-meter").assertContentDescriptionEquals("IN audio meter")
         composeRule.onNodeWithTag("output-meter").assertContentDescriptionEquals("OUT audio meter")
-        composeRule.onNodeWithText("SAMPLER").performClick()
+        composeRule.onNodeWithText("Jingles").performClick()
         composeRule.onNodeWithTag("pad-2").performClick().assertIsSelected()
         composeRule.onNodeWithTag("pad-1").assertIsNotSelected()
     }
 
     @Test
     fun anEmptyPadCanBeSelectedBeforeLoadingAudio() {
-        composeRule.onNodeWithText("SAMPLER").performClick()
+        composeRule.onNodeWithText("Jingles").performClick()
         composeRule.onNodeWithTag("pad-2").performClick().assertIsSelected()
         composeRule.onNodeWithTag("edit-mode").performClick()
         composeRule.onNodeWithTag("edit-pad").performClick()
@@ -81,7 +81,7 @@ class PerformanceScreenTest {
 
     @Test
     fun computerTransferDialogExplainsLocalUpload() {
-        composeRule.onNodeWithText("SAMPLER").performClick()
+        composeRule.onNodeWithText("Jingles").performClick()
         composeRule.onNodeWithTag("sampler-transfer").performClick()
         composeRule.onNodeWithText("COMPUTER SAMPLE TRANSFER").assertIsDisplayed()
         composeRule.onNodeWithText("same Wi-Fi network", substring = true).assertIsDisplayed()
@@ -91,9 +91,12 @@ class PerformanceScreenTest {
 
     @Test
     fun samplerPageLayoutsKeepAllSixteenAssignmentsReachable() {
-        composeRule.onNodeWithText("SAMPLER").performClick()
+        composeRule.onNodeWithText("Jingles").performClick()
         composeRule.onNodeWithTag("sampler-pad-grid").assertIsDisplayed()
         composeRule.onNodeWithTag("pad-16").assertIsDisplayed()
+        composeRule.onNodeWithTag("sampler-one-shot").assertIsDisplayed()
+        composeRule.onNodeWithTag("sampler-repeat").assertIsDisplayed()
+        composeRule.onNodeWithTag("music-duck").assertIsDisplayed()
 
         composeRule.onNodeWithTag("pad-layout-4").performClick()
         composeRule.onNodeWithTag("pad-4").assertIsDisplayed()
@@ -113,7 +116,7 @@ class PerformanceScreenTest {
 
     @Test
     fun padTilesGrowForSmallerLayoutsAndUseTheAvailableGridHeight() {
-        composeRule.onNodeWithText("SAMPLER").performClick()
+        composeRule.onNodeWithText("Jingles").performClick()
         val sixteenPadHeight = composeRule.onNodeWithTag("pad-1").fetchSemanticsNode().boundsInRoot.height
 
         composeRule.onNodeWithTag("pad-layout-4").performClick()
@@ -123,7 +126,7 @@ class PerformanceScreenTest {
 
     @Test
     fun samplerEditModeOpensPerPadControls() {
-        composeRule.onNodeWithText("SAMPLER").performClick()
+        composeRule.onNodeWithText("Jingles").performClick()
         composeRule.onNodeWithTag("input-meter").assertIsDisplayed()
         composeRule.onNodeWithTag("output-meter").assertIsDisplayed()
         composeRule.onNodeWithTag("bpm-field").assertIsDisplayed()
