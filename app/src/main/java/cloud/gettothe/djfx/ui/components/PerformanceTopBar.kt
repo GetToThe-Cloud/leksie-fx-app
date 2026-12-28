@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cloud.gettothe.djfx.EngineState
@@ -91,15 +92,15 @@ internal fun PerformanceTopBar(
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (phone) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Brand(Modifier.weight(1f))
-                            ActionIcons(state.themeMode, onSettings, onThemeMode)
+                            BpmControl(state, onBpm, onTap, onAutoTempo, onScaleTempo, expanded = false)
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PageTabs(state.page, onPage)
-                            Spacer(Modifier.weight(1f))
-                            BpmControl(state, onBpm, onTap, onAutoTempo, onScaleTempo, expanded = false)
+                            PageTabs(state.page, onPage, expanded = true)
+                            ActionIcons(state.themeMode, onSettings, onThemeMode)
                         }
                     } else {
                         Row(
@@ -125,14 +126,12 @@ internal fun PerformanceTopBar(
                         }
                     }
                     if (phone) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            UsbRouteStatus(state, Modifier.weight(1f))
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            UsbRouteStatus(state, Modifier.weight(1.2f), compact = true)
                             MeterStrip("IN", state.inputPeak, state.inputRms,
-                                state.engineState == EngineState.RUNNING && !state.testMode, Modifier.weight(1f), "input-meter")
+                                state.engineState == EngineState.RUNNING && !state.testMode, Modifier.weight(.9f), "input-meter")
                             MeterStrip("OUT", state.outputPeak, state.outputRms,
-                                state.engineState == EngineState.RUNNING, Modifier.weight(1f), "output-meter")
+                                state.engineState == EngineState.RUNNING, Modifier.weight(.9f), "output-meter")
                         }
                     }
                 }
@@ -168,7 +167,7 @@ private fun Brand(modifier: Modifier = Modifier) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text("BEATFLUX", color = MaterialTheme.colorScheme.onSurface,
+            Text("BeatFlux", color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp, maxLines = 1)
             Text("PERFORMANCE FX", color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.15.sp, maxLines = 1)
@@ -177,31 +176,32 @@ private fun Brand(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PageTabs(page: PerformancePage, onPage: (PerformancePage) -> Unit) {
+private fun PageTabs(page: PerformancePage, onPage: (PerformancePage) -> Unit, expanded: Boolean = false) {
     Row(
-        Modifier.clip(RoundedCornerShape(13.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp),
+        (if (expanded) Modifier.fillMaxWidth() else Modifier)
+            .clip(RoundedCornerShape(13.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Tab("FX", page == PerformancePage.FULL_FX) { onPage(PerformancePage.FULL_FX) }
-        Tab("SAMPLER", page == PerformancePage.SAMPLER) { onPage(PerformancePage.SAMPLER) }
+        Tab("Effecten", page == PerformancePage.FULL_FX, modifier = if (expanded) Modifier.weight(1f) else Modifier.width(105.dp)) { onPage(PerformancePage.FULL_FX) }
+        Tab("Jingles", page == PerformancePage.SAMPLER, modifier = if (expanded) Modifier.weight(1f) else Modifier.width(105.dp)) { onPage(PerformancePage.SAMPLER) }
     }
 }
 
 @Composable
-private fun Tab(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun Tab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier.height(48.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 16.dp),
+        modifier.height(44.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(label, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
     }
 }
 
 @Composable
-private fun UsbRouteStatus(state: PerformanceState, modifier: Modifier = Modifier) {
+private fun UsbRouteStatus(state: PerformanceState, modifier: Modifier = Modifier, compact: Boolean = false) {
     val input = state.inputs.firstOrNull { it.id == state.selectedInputId }
     val output = state.outputs.firstOrNull { it.id == state.selectedOutputId }
     val hasUsb = input?.isUsb == true || output?.isUsb == true
@@ -234,11 +234,11 @@ private fun UsbRouteStatus(state: PerformanceState, modifier: Modifier = Modifie
                 input != null || output != null -> "${input?.label ?: "NO INPUT"} → ${output?.label ?: "NO OUTPUT"}"
                 else -> "NO ROUTE SELECTED"
             }
-            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = if (compact) 8.sp else 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             state.diagnostics?.let { diagnostics ->
                 val rate = if (state.testMode) "OUT ${rateLabel(diagnostics.outputRate)}"
                 else "IN ${rateLabel(diagnostics.inputRate)} · OUT ${rateLabel(diagnostics.outputRate)}"
-                Text(rate, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 8.sp, maxLines = 1)
+                Text(rate, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Clip)
             }
         }
     }
@@ -317,7 +317,7 @@ private fun BpmControl(
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 contentColor = MaterialTheme.colorScheme.primary),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp),
-        ) { Text("TAP", fontWeight = FontWeight.Black, fontSize = 12.sp) }
+        ) { Text("Tap", fontWeight = FontWeight.Black, fontSize = 12.sp) }
         if (expanded) {
             OutlinedButton(onClick = onAutoTempo, enabled = state.detectedBpm != null,
                 modifier = Modifier.height(48.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp)) {
