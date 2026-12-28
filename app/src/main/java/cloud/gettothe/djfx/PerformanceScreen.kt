@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -213,59 +214,68 @@ internal fun PerformanceScreen(
                     onSettings = { settingsOpen = true },
                     onThemeMode = onThemeMode,
                 )
-                if (state.page == PerformancePage.SAMPLER && state.engineState != EngineState.RUNNING) {
-                    Button(onClick = onTestStart, modifier = Modifier.fillMaxWidth().height(56.dp).testTag("sampler-start"),
-                        colors = ButtonDefaults.buttonColors(containerColor = Teal(), contentColor = Ink())) {
-                        Text("START SAMPLER OUTPUT", fontWeight = FontWeight.Black)
-                    }
-                }
                 state.error?.let { ErrorBanner("AUDIO", it) }
                 state.routeProfileWarning?.let { ErrorBanner("ROUTE PROFILE", it) }
                 val missingSamples = state.pads.count { it.missingSource }
                 if (missingSamples > 0) ErrorBanner("SAMPLES", "$missingSamples sample file${if (missingSamples == 1) " is" else "s are"} unavailable. Re-select or replace the file in pad edit mode.")
+                val fxActions = FullFxActions(
+                    effect = onEffect,
+                    amount = { value ->
+                        onFxAmount(value)
+                        onSetBreakFx(state.breakMode, value, state.breakDivision)
+                    },
+                    wet = onWet,
+                    feedback = onFeedback,
+                    delayBeats = onDelayBeats,
+                    cutoff = onCutoff,
+                    outputGain = onOutputGain,
+                    setIsolator = onSetIsolator,
+                    setBeatRepeat = onSetBeatRepeat,
+                    armBuildup = onArmBuildup,
+                    cancelBuildup = onCancelBuildup,
+                    setBreakFx = onSetBreakFx,
+                    releaseFx = onReleaseFx,
+                    applyPreset = onApplyComboPreset,
+                    savePreset = onSaveComboPreset,
+                    updatePreset = onUpdateComboPreset,
+                    deletePreset = onDeleteComboPreset,
+                    selectPad = onSelectPad,
+                    triggerPad = onTriggerPad,
+                    bypass = onBypass,
+                    stopSamples = onStopSamples,
+                )
                 if (state.page == PerformancePage.SAMPLER) {
-                    SamplerPage(
-                        modifier = Modifier.weight(1f).fillMaxWidth(), state = state,
-                        onSampleGain = onSampleGain, onSelectPad = onSelectPad,
-                        onTriggerPad = onTriggerPad, onReleasePad = onReleasePad,
-                        onEditPad = { index -> onSelectPad(index); editingTarget = state.activeBankId to state.pads[index] },
-                        onSelectBank = onSelectBank, onCreateBank = onCreateBank,
+                    ResponsiveSamplerPage(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        state = state,
+                        fxActions = fxActions,
+                        onStartOutput = onTestStart,
+                        onSampleGain = onSampleGain,
+                        onSelectPad = onSelectPad,
+                        onTriggerPad = onTriggerPad,
+                        onReleasePad = onReleasePad,
+                        onEditPad = { index ->
+                            onSelectPad(index)
+                            editingTarget = state.activeBankId to state.pads[index]
+                        },
+                        onSelectBank = onSelectBank,
+                        onCreateBank = onCreateBank,
                         onRenameBank = { bank -> renameBankId = bank.id; renameText = bank.name },
                         onDeleteBank = { bank -> deleteBankId = bank.id },
-                        onSetLayout = onSetPadLayout, onSetPadPage = onSetPadPage,
-                        onSetEditMode = onSetEditMode, onDucking = onDucking,
-                        onImportBank = onImportBank, onExportBank = onExportBank,
+                        onSetLayout = onSetPadLayout,
+                        onSetPadPage = onSetPadPage,
+                        onSetEditMode = onSetEditMode,
+                        onSetPadConfig = onSetPadConfig,
+                        onDucking = onDucking,
+                        onImportBank = onImportBank,
+                        onExportBank = onExportBank,
                         transferState = transferState,
                         onOpenTransfer = { transferOpen = true },
+                        onApplyScene = onApplyScene,
                         onStopSamples = onStopSamples,
                     )
                 } else {
-                    FullFxScreen(state, FullFxActions(
-                        effect = onEffect,
-                        amount = { value ->
-                            onFxAmount(value)
-                            onSetBreakFx(state.breakMode, value, state.breakDivision)
-                        },
-                        wet = onWet,
-                        feedback = onFeedback,
-                        delayBeats = onDelayBeats,
-                        cutoff = onCutoff,
-                        outputGain = onOutputGain,
-                        setIsolator = onSetIsolator,
-                        setBeatRepeat = onSetBeatRepeat,
-                        armBuildup = onArmBuildup,
-                        cancelBuildup = onCancelBuildup,
-                        setBreakFx = onSetBreakFx,
-                        releaseFx = onReleaseFx,
-                        applyPreset = onApplyComboPreset,
-                        savePreset = onSaveComboPreset,
-                        updatePreset = onUpdateComboPreset,
-                        deletePreset = onDeleteComboPreset,
-                        selectPad = onSelectPad,
-                        triggerPad = onTriggerPad,
-                        bypass = onBypass,
-                        stopSamples = onStopSamples,
-                    ))
+                    FullFxScreen(state, fxActions)
                 }
             }
 
@@ -982,158 +992,7 @@ private fun SamplerPanel(
 }
 
 @Composable
-private fun SamplerPage(
-    modifier: Modifier,
-    state: PerformanceState,
-    onSampleGain: (Float) -> Unit,
-    onSelectPad: (Int) -> Unit,
-    onTriggerPad: (Int) -> Unit,
-    onReleasePad: (Int) -> Unit,
-    onEditPad: (Int) -> Unit,
-    onSelectBank: (String) -> Unit,
-    onCreateBank: () -> Unit,
-    onRenameBank: (SamplerBank) -> Unit,
-    onDeleteBank: (SamplerBank) -> Unit,
-    onSetLayout: (Int) -> Unit,
-    onSetPadPage: (Int) -> Unit,
-    onSetEditMode: (Boolean) -> Unit,
-    onDucking: (Boolean, Float, Float, Float) -> Unit,
-    onImportBank: () -> Unit,
-    onExportBank: (String) -> Unit,
-    transferState: SampleTransferState,
-    onOpenTransfer: () -> Unit,
-    onStopSamples: () -> Unit,
-) {
-    val bank = state.banks.firstOrNull { it.id == state.activeBankId }
-    val pageCount = (16 + state.padLayout - 1) / state.padLayout
-    val visiblePads = state.pads.drop(state.padPage * state.padLayout).take(state.padLayout)
-    var bankMenuExpanded by remember { mutableStateOf(false) }
-    BoxWithConstraints(modifier) {
-        val phone = maxWidth < 640.dp
-        val compact = phone || maxHeight < 450.dp
-        val bankIndex = state.banks.indexOfFirst { it.id == state.activeBankId }.coerceAtLeast(0)
-        val previousBank = state.banks.getOrNull((bankIndex - 1 + state.banks.size) % state.banks.size)
-        val nextBank = state.banks.getOrNull((bankIndex + 1) % state.banks.size)
-        val bodyModifier = if (compact) Modifier.fillMaxSize().verticalScroll(rememberScrollState()) else Modifier.fillMaxSize()
-        val columns = if (phone || state.padLayout == 4) 2 else 4
-        val visibleRows = (visiblePads.size + columns - 1) / columns
-        val rowGaps = ((visibleRows - 1).coerceAtLeast(0) * 8).dp
-        val availablePadHeight = (maxHeight - 172.dp - rowGaps) / visibleRows.coerceAtLeast(1)
-        val padHeight = if (compact) {
-            if (state.padLayout == 16) 74.dp else 110.dp
-        } else {
-            availablePadHeight.coerceAtLeast(56.dp)
-        }
-        Column(bodyModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box {
-                OutlinedButton(onClick = { bankMenuExpanded = true }, modifier = Modifier.height(48.dp)) {
-                    Text(bank?.name ?: "SELECT BANK", color = Teal(), maxLines = 1)
-                }
-                DropdownMenu(expanded = bankMenuExpanded, onDismissRequest = { bankMenuExpanded = false }) {
-                    state.banks.forEach { item -> DropdownMenuItem(
-                        text = { Text(item.name) },
-                        onClick = { bankMenuExpanded = false; onSelectBank(item.id) },
-                    ) }
-                }
-            }
-            OutlinedButton(onClick = { previousBank?.let { onSelectBank(it.id) } }, modifier = Modifier.size(48.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                Text("‹", fontSize = 22.sp)
-            }
-            OutlinedButton(onClick = { nextBank?.let { onSelectBank(it.id) } }, modifier = Modifier.size(48.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
-                Text("›", fontSize = 22.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                state.banks.forEach { item ->
-                    PageButton(item.name.uppercase(), item.id == state.activeBankId, { onSelectBank(item.id) })
-                }
-            }
-            OutlinedButton(onClick = onCreateBank, modifier = Modifier.height(48.dp).testTag("add-bank")) { Text("+ BANK", color = Teal()) }
-            OutlinedButton(onClick = onImportBank, modifier = Modifier.height(48.dp).testTag("import-bank")) { Text("IMPORT", color = TextMain()) }
-            OutlinedButton(onClick = onOpenTransfer, modifier = Modifier.height(48.dp).testTag("sampler-transfer")) {
-                Text(if (transferState.running) "TRANSFER ON" else "TRANSFER", color = if (transferState.running) Teal() else TextMain())
-            }
-            OutlinedButton(onClick = { bank?.let { onExportBank(it.id) } }, modifier = Modifier.height(48.dp).testTag("export-bank"), enabled = bank != null) { Text("EXPORT", color = TextMain()) }
-            Box {
-                OutlinedButton(onClick = { bankMenuExpanded = true }, modifier = Modifier.height(48.dp)) { Text("⋯", color = TextMain()) }
-                DropdownMenu(expanded = bankMenuExpanded, onDismissRequest = { bankMenuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("Rename bank") }, onClick = { bankMenuExpanded = false; bank?.let(onRenameBank) })
-                    DropdownMenuItem(text = { Text("Delete bank") }, onClick = { bankMenuExpanded = false; bank?.let(onDeleteBank) }, enabled = state.banks.size > 1)
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("PADS", color = TextMuted(), fontSize = 10.sp, letterSpacing = 1.sp)
-            listOf(4, 8, 16).forEach { layout ->
-                PageButton(layout.toString(), state.padLayout == layout, { onSetLayout(layout) },
-                    Modifier.width(58.dp).testTag("pad-layout-$layout"))
-            }
-            if (pageCount > 1) {
-                OutlinedButton(onClick = { onSetPadPage(state.padPage - 1) }, enabled = state.padPage > 0,
-                    modifier = Modifier.height(48.dp).testTag("pad-page-prev")) { Text("‹") }
-                Text("${state.padPage + 1} / $pageCount", color = TextMuted(), fontSize = 11.sp)
-                OutlinedButton(onClick = { onSetPadPage(state.padPage + 1) }, enabled = state.padPage < pageCount - 1,
-                    modifier = Modifier.height(48.dp).testTag("pad-page-next")) { Text("›") }
-            }
-            OutlinedButton(onClick = { onSetEditMode(true) }, modifier = Modifier.height(48.dp).testTag("edit-mode"),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.editMode) Amber().copy(alpha = 0.18f) else Color.Transparent)) {
-                Text("EDIT", color = if (state.editMode) Amber() else TextMain())
-            }
-            OutlinedButton(onClick = { onSetEditMode(false) }, modifier = Modifier.height(48.dp).testTag("lock-pads"),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (!state.editMode) PanelRaised() else Color.Transparent)) {
-                Text("LOCK", color = if (!state.editMode) Teal() else TextMuted())
-            }
-            OutlinedButton(onClick = { onEditPad(state.selectedPad) }, enabled = state.editMode,
-                modifier = Modifier.height(48.dp).testTag("edit-pad")) { Text("EDIT SELECTED", color = Teal()) }
-            OutlinedButton(onClick = { onDucking(!state.duckingEnabled, state.duckingDepthDb, state.duckingAttackMs, state.duckingReleaseMs) },
-                modifier = Modifier.height(48.dp).testTag("music-duck"),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = if (state.duckingEnabled) PanelRaised() else Color.Transparent)) {
-                Text(if (state.duckingEnabled) "DUCK −${state.duckingDepthDb.roundToInt()} dB" else "DUCK OFF", color = if (state.duckingEnabled) Amber() else TextMuted())
-            }
-            if (state.duckingEnabled) {
-                Column(Modifier.width(155.dp)) {
-                    Text("MUSIC DUCK DEPTH", color = TextMuted(), fontSize = 9.sp)
-                    Slider(state.duckingDepthDb / 18f, { onDucking(true, it * 18f, state.duckingAttackMs, state.duckingReleaseMs) },
-                        modifier = Modifier.height(48.dp))
-                }
-            }
-        }
-        PadGrid(
-            state = state, pads = visiblePads, columns = columns,
-            padHeight = padHeight,
-            onSelectPad = onSelectPad, onTriggerPad = onTriggerPad, onReleasePad = onReleasePad,
-            editMode = state.editMode, onEditPad = onEditPad,
-            modifier = if (compact) Modifier.height(padHeight * visibleRows.toFloat() + ((visibleRows - 1).coerceAtLeast(0) * 8).dp) else Modifier.weight(1f),
-        )
-        if (phone) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MeterBlock("SAMPLES", state.samplePeak, state.sampleRms, state.engineState == EngineState.RUNNING)
-                    LabeledSlider("SAMPLE LEVEL", state.sampleGain, "${(state.sampleGain * 100).roundToInt()}%", onSampleGain, Modifier.weight(1f))
-                }
-                Button(onClick = onStopSamples, modifier = Modifier.fillMaxWidth().height(58.dp).testTag("stop-all-samples"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Red(), contentColor = MaterialTheme.colorScheme.onError),
-                    shape = RoundedCornerShape(14.dp)) {
-                    Text("STOP ALL", fontWeight = FontWeight.Black, fontSize = 14.sp)
-                }
-            }
-        } else {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MeterBlock("SAMPLES", state.samplePeak, state.sampleRms, state.engineState == EngineState.RUNNING)
-                LabeledSlider("SAMPLE LEVEL", state.sampleGain, "${(state.sampleGain * 100).roundToInt()}%", onSampleGain, Modifier.weight(1f))
-                Button(onClick = onStopSamples, modifier = Modifier.widthIn(min = 180.dp).height(58.dp).testTag("stop-all-samples"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Red(), contentColor = MaterialTheme.colorScheme.onError),
-                    shape = RoundedCornerShape(14.dp)) {
-                    Text("STOP ALL", fontWeight = FontWeight.Black, fontSize = 14.sp)
-                }
-            }
-        }
-        }
-    }
-}
-
-@Composable
-private fun PadGrid(
+internal fun PadGrid(
     state: PerformanceState,
     pads: List<PadInfo>,
     columns: Int,
@@ -1184,12 +1043,12 @@ private fun PadButton(
     var isPressed by remember(pad.index) { mutableStateOf(false) }
     val baseColor = Color(pad.colorArgb)
     val playing = progress.isFinite() && progress >= 0f
-    val edge = if (playing) MaterialTheme.colorScheme.primary else if (selected) MaterialTheme.colorScheme.secondary
-        else if (pad.loaded) baseColor.copy(alpha = 0.95f) else MaterialTheme.colorScheme.outline
+    val accent = if (playing || (selected && pad.loaded)) MaterialTheme.colorScheme.primary else baseColor
     Surface(
-        modifier = Modifier.fillMaxWidth().height(height).border(2.dp, edge, RoundedCornerShape(8.dp))
-            .clip(RoundedCornerShape(8.dp))
-            .graphicsLayer { scaleX = if (isPressed) .98f else 1f; scaleY = if (isPressed) .98f else 1f }
+        modifier = Modifier.fillMaxWidth().height(height)
+            .border(2.dp, if (playing || selected) accent else MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .graphicsLayer { scaleX = if (isPressed) .97f else 1f; scaleY = if (isPressed) .97f else 1f }
             .pointerInput(pad.index, canTrigger, editMode, pad.playbackMode) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -1227,22 +1086,67 @@ private fun PadButton(
                 }
             }
             .testTag("pad-${pad.index + 1}"),
-        color = if (selected) baseColor.copy(alpha = 0.32f) else if (pad.loaded) baseColor.copy(alpha = 0.20f) else PanelRaised(),
-        shape = RoundedCornerShape(8.dp),
+        color = when {
+            playing -> MaterialTheme.colorScheme.primary.copy(alpha = .30f)
+            selected && pad.loaded -> MaterialTheme.colorScheme.primary.copy(alpha = .24f)
+            pad.loaded -> baseColor.copy(alpha = .20f)
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        },
+        shape = RoundedCornerShape(16.dp),
     ) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${pad.index + 1}".padStart(2, '0'), color = if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontWeight = FontWeight.Black)
-                Text(when { pad.loading -> "LOADING"; playing -> "PLAY ${(progress * 100).roundToInt()}%"; pad.loaded -> "READY"; pad.missingSource -> "MISSING"; else -> "EMPTY" },
-                    color = if (playing || pad.loaded) MaterialTheme.colorScheme.primary else if (pad.missingSource) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val nameSize = when {
+                maxWidth < 88.dp -> 12.sp
+                maxWidth < 128.dp -> 15.sp
+                else -> 19.sp
             }
-            Text(pad.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 18.sp)
-            if (pad.playbackMode != PadPlaybackMode.ONE_SHOT) {
-                Text(pad.playbackMode.title.uppercase(), color = TextMuted(), fontSize = 8.sp, maxLines = 1)
-            }
-            Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.outline)) {
-                if (playing) {
-                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(baseColor))
+                        Text("${pad.index + 1}".padStart(2, '0'), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 10.sp, fontWeight = FontWeight.Black)
+                    }
+                    Text(
+                        when {
+                            pad.loading -> "LADEN"
+                            playing -> "SPEELT"
+                            pad.loaded -> "KLAAR"
+                            pad.missingSource -> "ONTBREEKT"
+                            else -> "LEEG"
+                        },
+                        color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    )
+                }
+                Text(
+                    pad.name,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = nameSize,
+                    fontWeight = FontWeight.Black,
+                    maxLines = 2,
+                    lineHeight = (nameSize.value + 2).sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (pad.playbackMode != PadPlaybackMode.ONE_SHOT) {
+                        Text(
+                            if (pad.playbackMode == PadPlaybackMode.TOGGLE_LOOP) "LOOP" else "HOLD",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (playing) {
+                        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(5.dp)).background(MaterialTheme.colorScheme.outline)) {
+                            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+                        }
+                    } else {
+                        Spacer(Modifier.height(5.dp))
+                    }
                 }
             }
         }
