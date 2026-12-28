@@ -516,7 +516,7 @@ private fun SamplePlaybackFooter(
                             state.engineState != EngineState.RUNNING -> "UITGANG GESTOPT"
                             isPlaying -> "SPEELT · ${(progress * 100).roundToInt()}%"
                             currentPad?.loaded == true -> "GEREED"
-                            else -> "KIES AUDIO IN BEWERKEN",
+                            else -> "KIES AUDIO IN BEWERKEN"
                         },
                         color = if (isPlaying) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 10.sp,
