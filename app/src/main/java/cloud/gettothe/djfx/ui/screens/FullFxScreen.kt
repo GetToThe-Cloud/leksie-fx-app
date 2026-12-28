@@ -102,7 +102,7 @@ internal data class FullFxActions(
 )
 
 private enum class FxButton(val title: String) {
-    FILTER("FILTER"), ECHO("ECHO"), REVERB("REVERB"), NOISE("NOISE"), SPIRAL("SPIRAL"), ROLL("ROLL"),
+    FILTER("Filter"), ECHO("Echo"), REVERB("Galm"), NOISE("Ruis"), SPIRAL("Spiraal"), ROLL("Roll"),
 }
 
 @Composable
@@ -123,48 +123,45 @@ internal fun FullFxScreen(state: PerformanceState, actions: FullFxActions) {
             }
             AdvancedFxPanel(state, actions)
             FxActionBar(state, actions)
+            FxSampleFooter(state, actions)
         }
     }
 }
 
 @Composable
 private fun FxCorePanel(state: PerformanceState, actions: FullFxActions, modifier: Modifier) {
-    FxCard("FX CONTROL", "Touch amount · tune the echo · blend to taste", modifier) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val dialSize = minOf(142.dp, maxWidth * .36f)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FxAmountDial(state.fxAmount, actions.amount, Modifier.size(dialSize))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("EFFECT", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxWidth().height(116.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    userScrollEnabled = false,
-                ) {
-                    items(FxButton.entries) { button ->
-                        val selected = selected(button, state)
+    FxCard("EFFECTEN", "Kies een effect · stel de sterkte af", modifier) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(FxButton.ECHO, FxButton.NOISE, FxButton.SPIRAL, FxButton.REVERB, FxButton.FILTER, FxButton.ROLL)
+                    .forEach { button ->
+                        val active = selected(button, state)
                         Button(
                             onClick = { choose(button, state, actions) },
                             enabled = button != FxButton.NOISE || state.phaseKnown || state.buildupRunning || state.buildupArmed,
-                            modifier = Modifier.fillMaxWidth().height(54.dp).testTag("fx-mode-${button.name.lowercase()}"),
-                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(43.dp).testTag("fx-mode-${button.name.lowercase()}"),
+                            shape = RoundedCornerShape(13.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                containerColor = if (active) MaterialTheme.colorScheme.primary.copy(alpha = .18f) else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
-                        ) { Text(button.title, fontWeight = FontWeight.Black, fontSize = 11.sp) }
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            ),
+                        ) { Text(button.title, fontWeight = FontWeight.Black, fontSize = 13.sp, maxLines = 1) }
                     }
-                }
-                Text(
-                    if (state.phaseKnown) "NOISE uses the next beat-aligned build" else "TAP to align before arming NOISE",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp,
-                )
             }
+            FxAmountFader(value = state.fxAmount, onValue = actions.amount, modifier = Modifier.width(72.dp).height(300.dp))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("TIME · ${delayLabel(state)}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("TIJD · ${delayLabel(state)}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
             Slider(
                 value = state.delayBeats.coerceIn(.0625f, 2f),
                 onValueChange = actions.delayBeats,
@@ -172,17 +169,18 @@ private fun FxCorePanel(state: PerformanceState, actions: FullFxActions, modifie
                 modifier = Modifier.fillMaxWidth().height(42.dp).testTag("fx-time"),
             )
         }
-        }
         if (state.effect != 2) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val filterType = if (state.effect == 1) "HIGH-PASS" else "LOW-PASS"
-                Text("$filterType CUTOFF · ${state.cutoffHz.roundToInt()} Hz", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
-                Slider(value = ((state.cutoffHz - 60f) / (12_000f - 60f)).coerceIn(0f, 1f),
+                Text("$filterType · ${state.cutoffHz.roundToInt()} Hz", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = ((state.cutoffHz - 60f) / (12_000f - 60f)).coerceIn(0f, 1f),
                     onValueChange = { actions.cutoff(60f + it * (12_000f - 60f)) },
-                    modifier = Modifier.fillMaxWidth().height(42.dp).testTag("fx-cutoff"))
+                    modifier = Modifier.fillMaxWidth().height(42.dp).testTag("fx-cutoff"),
+                )
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("FEEDBACK · ${(state.feedback * 100).roundToInt()}%", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
             Slider(value = state.feedback, onValueChange = actions.feedback, valueRange = 0f..0.95f,
                 modifier = Modifier.fillMaxWidth().height(42.dp).testTag("fx-feedback"))
@@ -193,13 +191,12 @@ private fun FxCorePanel(state: PerformanceState, actions: FullFxActions, modifie
                 Slider(value = state.wet, onValueChange = actions.wet, modifier = Modifier.fillMaxWidth().height(42.dp).testTag("fx-wet-dry"))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("FX ON", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                Text("FX AAN", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                 Switch(checked = !state.bypassed, onCheckedChange = { actions.bypass() }, modifier = Modifier.testTag("fx-on-toggle"))
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("OUTPUT LEVEL · ${(state.outputGain * 100).roundToInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("UITGANG · ${(state.outputGain * 100).roundToInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             Slider(value = state.outputGain, onValueChange = actions.outputGain,
                 modifier = Modifier.fillMaxWidth().height(40.dp).testTag("output-level"))
         }
@@ -207,8 +204,30 @@ private fun FxCorePanel(state: PerformanceState, actions: FullFxActions, modifie
 }
 
 @Composable
+private fun FxAmountFader(value: Float, onValue: (Float) -> Unit, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween) {
+        Text("OPBOUW", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Black, fontSize = 12.sp)
+        Box(Modifier.width(72.dp).weight(1f), contentAlignment = Alignment.Center) {
+            Slider(
+                value = value.coerceIn(0f, 1f),
+                onValueChange = { onValue(it.coerceIn(0f, 1f)) },
+                modifier = Modifier.requiredWidth(216.dp).height(48.dp).graphicsRotateFader()
+                    .semantics {
+                        contentDescription = "FX amount"
+                        progressBarRangeInfo = androidx.compose.ui.semantics.ProgressBarRangeInfo(value, 0f..1f)
+                        setProgress { target -> onValue(target.coerceIn(0f, 1f)); true }
+                    }
+                    .testTag("fx-amount-dial"),
+            )
+        }
+        Text("${(value * 100).roundToInt()}%", color = MaterialTheme.colorScheme.onSurface, fontFamily = FontFamily.Monospace, fontSize = 15.sp, fontWeight = FontWeight.Black)
+        Text("AFBOUW", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+    }
+}
+
+@Composable
 private fun FxPerformancePanel(state: PerformanceState, actions: FullFxActions, modifier: Modifier) {
-    FxCard("EQUALIZER + SAMPLES", "Three-band isolator · beat repeat · quick triggers", modifier) {
+    FxCard("EQUALIZER + JINGLES", "Drie banden · beat-herhaling · snelle triggers", modifier) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("3-BAND EQ", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
             Switch(checked = state.isolatorEnabled, onCheckedChange = {
@@ -227,7 +246,7 @@ private fun FxPerformancePanel(state: PerformanceState, actions: FullFxActions, 
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("BEAT DIVISION", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            Text("BEATVERDELING", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.weight(1f))
             listOf("1/1", "1/2", "1/4", "1/8", "1/16").forEachIndexed { index, label ->
                 val selected = state.beatRepeatEnabled && state.beatRepeatDivision == index
@@ -247,23 +266,29 @@ private fun FxPerformancePanel(state: PerformanceState, actions: FullFxActions, 
 }
 
 @Composable
-private fun VerticalEqFader(label: String, frequency: String, value: Float, modifier: Modifier, onValue: (Float) -> Unit) {
+private fun VerticalEqFader(
+    label: String,
+    frequency: String,
+    value: Float,
+    modifier: Modifier,
+    height: androidx.compose.ui.unit.Dp = 142.dp,
+    onValue: (Float) -> Unit,
+) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(label, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Black, fontSize = 12.sp)
         Text(frequency, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 9.sp, maxLines = 1)
-        Box(Modifier.width(66.dp).height(142.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(66.dp).height(height), contentAlignment = Alignment.Center) {
             Slider(
                 value = value.coerceIn(-12f, 6f),
                 onValueChange = { onValue(it.coerceIn(-12f, 6f)) },
                 valueRange = -12f..6f,
-                modifier = Modifier.requiredWidth(142.dp).height(48.dp).graphicsRotateFader(),
+                modifier = Modifier.requiredWidth(height).height(48.dp).graphicsRotateFader(),
             )
         }
         Text("${value.roundToInt()} dB", color = MaterialTheme.colorScheme.primary,
             fontSize = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
     }
 }
-
 private fun Modifier.graphicsRotateFader() = graphicsLayer { rotationZ = -90f }
 
 @Composable
@@ -286,6 +311,11 @@ private fun QuickSamplePads(pads: List<PadInfo>, state: PerformanceState, action
             }
         }
     }
+}
+
+@Composable
+internal fun SamplerFxPanel(state: PerformanceState, actions: FullFxActions, modifier: Modifier = Modifier) {
+    FxPerformancePanel(state, actions, modifier.verticalScroll(rememberScrollState()))
 }
 
 @Composable
@@ -393,33 +423,90 @@ private fun AdvancedFxPanel(state: PerformanceState, actions: FullFxActions) {
 @Composable
 private fun FxActionBar(state: PerformanceState, actions: FullFxActions) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < 560.dp
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (compact) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReleaseAction("ECHO OUT", state, ReleaseFxMode.ECHO_OUT, actions,
-                        enabled = state.effect == 2 || state.breakMode == BreakFxMode.ECHO || state.breakMode == BreakFxMode.REVERB,
-                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
-                    ReleaseAction("BRAKE", state, ReleaseFxMode.VINYL_BRAKE, actions, enabled = true,
-                        color = BeatFluxOrange, modifier = Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReleaseAction("BACKSPIN", state, ReleaseFxMode.BACKSPIN, actions, enabled = true,
-                        color = BeatFluxPurple, modifier = Modifier.weight(1f))
-                    BypassButton(state, actions, Modifier.weight(1f))
-                }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReleaseAction("ECHO OUT", state, ReleaseFxMode.ECHO_OUT, actions,
-                        enabled = state.effect == 2 || state.breakMode == BreakFxMode.ECHO || state.breakMode == BreakFxMode.REVERB,
-                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1.1f))
-                    ReleaseAction("BRAKE", state, ReleaseFxMode.VINYL_BRAKE, actions, enabled = true,
-                        color = BeatFluxOrange, modifier = Modifier.weight(1f))
-                    ReleaseAction("BACKSPIN", state, ReleaseFxMode.BACKSPIN, actions, enabled = true,
-                        color = BeatFluxPurple, modifier = Modifier.weight(1f))
-                    BypassButton(state, actions, Modifier.weight(1f))
+        val landscape = maxWidth > maxHeight
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(.9f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Button(
+                    onClick = {
+                        actions.effect(0)
+                        actions.setBreakFx(BreakFxMode.OFF, state.breakAmount, state.breakDivision)
+                        actions.setBeatRepeat(false, state.beatRepeatDivision)
+                        actions.cancelBuildup()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("fx-echo-off"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = .16f),
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
+                ) { Text("Echo uit", fontWeight = FontWeight.Black, fontSize = 13.sp) }
+                ReleaseAction("Plaat remt", state, ReleaseFxMode.VINYL_BRAKE, actions, true,
+                    BeatFluxOrange, Modifier.fillMaxWidth())
+                ReleaseAction("Terugspin", state, ReleaseFxMode.BACKSPIN, actions, true,
+                    BeatFluxPurple, Modifier.fillMaxWidth())
+                BypassButton(state, actions, Modifier.fillMaxWidth())
+            }
+            Button(
+                onClick = { actions.releaseFx(ReleaseFxMode.ECHO_OUT) },
+                enabled = state.engineState == EngineState.RUNNING && !state.testMode && !state.bypassed &&
+                    (state.effect == 2 || state.breakMode == BreakFxMode.ECHO || state.breakMode == BreakFxMode.REVERB),
+                modifier = Modifier.weight(2.4f).height(if (landscape) 172.dp else 172.dp).testTag("release-echo_out"),
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = .18f),
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            ) { Text("Loslaten", fontWeight = FontWeight.Black, fontSize = 28.sp) }
+        }
+    }
+}
+
+@Composable
+private fun FxSampleFooter(state: PerformanceState, actions: FullFxActions) {
+    val playingIndex = state.padProgress.indexOfFirst { it.isFinite() && it >= 0f }
+    val playingPad = state.pads.getOrNull(playingIndex)
+    val progress = state.padProgress.getOrNull(playingIndex)?.coerceIn(0f, 1f) ?: 0f
+    Surface(
+        modifier = Modifier.fillMaxWidth().height(76.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+            .testTag("fx-sample-playback"),
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.widthIn(min = 70.dp, max = 170.dp)) {
+                Text(playingPad?.name ?: "Geen jingle actief", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Black, fontSize = 14.sp, maxLines = 1)
+                Text(
+                    if (playingPad != null) "SPEELT · ${(progress * 100).roundToInt()}%" else "SAMPLEPLAYER",
+                    color = if (playingPad != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                )
+            }
+            Box(
+                Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = .55f)),
+            ) {
+                if (playingPad != null) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(.02f, 1f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
                 }
             }
+            Text(if (playingPad != null) "${(progress * 100).roundToInt()}%" else "—", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Button(
+                onClick = actions.stopSamples,
+                modifier = Modifier.height(48.dp).testTag("stop-all-samples"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+            ) { Text("STOP", fontWeight = FontWeight.Black, fontSize = 12.sp) }
         }
     }
 }
