@@ -100,7 +100,7 @@ internal fun ResponsiveSamplerPage(
             tabletPortrait -> 182.dp
             else -> 292.dp
         }
-        val cellWidth = ((maxWidth * gridShare) - ((columns - 1).toFloat() * 6.dp)) / columns.toFloat()
+        val cellWidth = ((maxWidth * gridShare) - (6.dp * (columns - 1).toFloat())) / columns.toFloat()
         val cellHeight = (maxHeight - reservedHeight).coerceAtLeast(56.dp) / rows.coerceAtLeast(1).toFloat()
         val padHeight = minOf(cellWidth, cellHeight).coerceIn(56.dp, 210.dp)
 
