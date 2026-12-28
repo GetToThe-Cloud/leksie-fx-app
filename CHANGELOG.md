@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Responsive performance UI
+
+- Rework the dark/light palette and shared navigation to match the supplied BeatFlux tablet and phone layouts.
+- Add square 4/8/16 sampler grids with phone landscape and tablet portrait/landscape arrangements, plus saved scene shortcuts when configured.
+- Add a vertical FX amount fader, a large release control, and an active sample progress footer without inventing track duration.
+- Keep the −12 dB to +6 dB EQ range aligned with the current native isolator.
+
 ## 0.5.3 (pre-release) — Sampler EQ, longer samples and responsive pad sizing
 
 - Apply the three-band EQ to both live input and sampler output using independent filter state.
