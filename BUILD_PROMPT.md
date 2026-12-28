@@ -6,7 +6,7 @@ You are the lead Android engineer, real-time audio/DSP developer, UX designer, Q
 
 The app is inspired by the capabilities of the Pioneer RMX-1000 hardware and its iPad app, but must have its own original interface, identity, audio algorithms and assets. Do not reproduce the Pioneer interface, firmware, protected samples, visual assets or branded design. The project owner has selected **BeatFlux** as the user-facing product name, with the descriptor "Performance FX". Use the display name BeatFlux and keep branding configurable. Do not rename the repository, change the existing Android applicationId/package, signing identity, or reset user data. Trademark/domain availability has not yet been verified; check before public distribution.
 
-Repository: https://github.com/GetToThe-Cloud/leksie-fx-app (PRIVATE). Use the existing repository. Do not create another repository or change visibility. Keep all source, documentation, tests, issues/roadmap and build workflows here. English for source code and technical documentation; Dutch for short user-facing progress and installation instructions. When a decision is not blocking, make a reasonable conservative choice and record it.
+Repository: https://github.com/GetToThe-Cloud/leksie-fx-app (PUBLIC at the owner's explicit request after this prompt was written). Keep this existing repository public; do not create another repository or change visibility. The owner authorizes signed public APK releases using the configured stable signing key. Keep tags pointed at the exact source commit used to build each release. Keep all source, documentation, tests, issues/roadmap and build workflows here. English for source code and technical documentation; Dutch for short user-facing progress and installation instructions. When a decision is not blocking, make a reasonable conservative choice and record it.
 
 ## 2. Actual target hardware and user scenario
 
@@ -91,6 +91,7 @@ Use a thin JNI bridge for control and status; native real-time DSP core separabl
 - AudioManager device change callbacks, route validation, permissions for microphone/line capture (RECORD_AUDIO) only when needed; avoid broad storage permissions; use Android Storage Access Framework to choose audio files and store app-private copies with user consent. Do not automatically route a live input to tablet speaker if a USB device disappears.
 - On disconnect, stream error, permission revocation, route mismatch or audio focus loss: stop/mute safely, show clear error, recover only after verified routing and explicit user resume as appropriate. Never reopen streams on the real-time thread. Prevent live audio through Bluetooth due to latency; document why.
 - No internet permission unless a documented later feature needs it. No telemetry.
+- **Owner-approved local sample transfer** (added for v0.5.0): the user may manually start a foreground-only HTTP upload page bound only to the active Wi-Fi IPv4 address. A random 128-bit path token is the temporary bearer link. It accepts WAV/MP3/M4A/AAC/OGG/FLAC files up to 8 MiB each, at most 16 files and 15 minutes per session; it stops when the app leaves the foreground. Do not make outgoing network requests, add discovery, or expose a background/cloud service. The Android INTERNET permission is required for this local listener. Explain that it is browser drag/drop, not a mounted Finder/Explorer share, and document the Android 17 target-SDK local-network permission requirement before raising targetSdk to 37.
 - App foreground performance initially. Do not promise background capture; handle Android lifecycle, audio focus, pause/resume and screen rotation. Add an appropriate foreground service only if required and verify current platform rules.
 
 ## 6. Core features
@@ -152,7 +153,7 @@ Use clean boundaries, appropriate small commits, unit tests, no proprietary bina
 
 ## 9. GitHub Actions — build and package everything
 
-Implement reproducible CI in this private repository. Use GitHub-hosted Linux runner by default, free/included minutes where available; do not enable paid services or runners without approval.
+Implement reproducible CI in this repository. Use GitHub-hosted Linux runner by default, free/included minutes where available; do not enable paid services or runners without approval.
 
 - Trigger on pull requests, push to main, and manual workflow_dispatch; cancel superseded runs where appropriate.
 - Pin trusted actions by commit SHA where feasible and pin toolchain/dependencies; use least-privilege GITHUB_TOKEN (contents: read for CI). Avoid pull_request_target with untrusted code. Never expose secrets to PR builds; no personal PAT committed.
@@ -160,7 +161,7 @@ Implement reproducible CI in this private repository. Use GitHub-hosted Linux ru
 - Run Gradle unit tests, Android lint and native host DSP tests; run an emulator smoke test if viable within included minutes, otherwise separate manually triggered emulator job. Treat failures as failures, do not mark as successful by ignoring errors.
 - Build an installable debug APK (assembleDebug) and upload it with actions/upload-artifact along with relevant test reports. Name artifact with version, short commit SHA and build type; retain modestly (e.g. 7–14 days). Include APK SHA-256 checksum and version metadata.
 - Keep APK install instructions for an authenticated GitHub Actions artifact download (artifact ZIP -> extract APK -> transfer/install on tablet). If signing uses ephemeral debug keys, warn consecutive CI APKs may require uninstall/reinstall; app data can be lost. Prefer a stable dedicated testing key for updates after user approval and secure setup.
-- Release workflow on explicit manual dispatch or version tags v* when ready, after tests. Build a signed release APK for sideloading, optionally AAB for later distribution; publish only to private GitHub Releases (a release upload needs narrowly scoped contents: write). A signing key must be generated/stored securely by the user or approved secure process; use GitHub Actions encrypted secrets (keystore and passwords) with documented setup, never print them, never commit them. Do not create an unsigned release labeled installable, do not silently sign with untrusted keys, do not expose secrets or publish publicly. If secrets are missing, build test APK and report release signing not configured.
+- Release workflow on explicit manual dispatch or version tags v* when ready, after tests. Build a signed release APK for sideloading, optionally AAB for later distribution; publish to public GitHub Releases only with explicit owner authorization (the owner has authorized this repository's public source and signed APK releases). The workflow needs the narrow `contents: write` permission. Use the existing stable signing key from GitHub Actions encrypted secrets (keystore and passwords) with documented setup; never print or commit signing material. Do not create an unsigned release labeled installable, sign with untrusted keys or expose secrets. If secrets are missing, build a test APK and report release signing is not configured.
 - Document semantic versioning, monotonically increasing versionCode, package ID stable across name changes, signing identity/backups and update compatibility. Recommended temporary application ID: cloud.gettothe.djfx (confirm namespace before publishing).
 - Check actual workflow result and APK artifact after first push when access permits. If CI cannot run due to permission/budget/network, report precisely and provide manual run steps; never claim an APK was built without a build receipt or verified file.
 
@@ -187,7 +188,7 @@ Native tests: DSP silence/passthrough, impulse response, stable feedback, filter
 
 ## 12. Collaboration and definition of done
 
-Work autonomously within the approved private repo. Ask only when blocked by hardware access, signing credentials, irreversible decisions, permissions or costs. Do not require product branding before development. Do not request the user's passwords/tokens in chat. Do not create paid infrastructure, switch to a public repo, publish to Play Store or send samples outside the device without separate explicit approval.
+Work autonomously within the existing repository. Its public visibility and signed public APK releases have been explicitly approved by the owner; do not create another repository or change visibility. Ask only when blocked by hardware access, signing credentials, irreversible decisions, permissions or costs. Do not request the user's passwords/tokens in chat. Do not create paid infrastructure, publish to Play Store or send samples outside the device without separate explicit approval.
 
 After each milestone report:
 1. Implemented functionality and files/commits.

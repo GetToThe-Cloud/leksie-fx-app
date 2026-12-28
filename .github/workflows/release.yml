@@ -94,6 +94,7 @@ jobs:
           name: BeatFlux ${{ env.RELEASE_TAG }}
           draft: false
           prerelease: true
+          target_commitish: ${{ github.sha }}
           files: |
             app/build/outputs/apk/release/BeatFlux-${{ env.RELEASE_TAG }}.apk
             app/build/outputs/apk/release/BeatFlux-${{ env.RELEASE_TAG }}.apk.sha256

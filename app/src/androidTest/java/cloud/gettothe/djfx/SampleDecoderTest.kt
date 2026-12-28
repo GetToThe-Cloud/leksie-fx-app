@@ -20,15 +20,29 @@ class SampleDecoderTest {
             val decoded = SampleDecoder(context).decode(Uri.fromFile(source))
             assertEquals(9_600, decoded.pcm48kStereo.size)
             assertTrue(decoded.pcm48kStereo.all { it.isFinite() && it in -1f..1f })
+            assertEquals(128, decoded.waveform.size)
+            assertTrue(decoded.waveform.all { it in 0f..1f })
         } finally {
             source.delete()
         }
     }
 
-    private fun makePcmWave(): ByteArray {
+    @Test
+    fun decodesAudioLongerThanTenSeconds() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val source = File(context.cacheDir, "beatflux-long-decoder-test.wav")
+        source.writeBytes(makePcmWave(frameCount = 12 * 48_000))
+        try {
+            val decoded = SampleDecoder(context).decode(Uri.fromFile(source))
+            assertEquals(12 * 48_000 * 2, decoded.pcm48kStereo.size)
+        } finally {
+            source.delete()
+        }
+    }
+
+    private fun makePcmWave(frameCount: Int = 4_800): ByteArray {
         val channels = 2
         val sampleRate = 48_000
-        val frameCount = 4_800
         val pcm = ByteBuffer.allocate(frameCount * channels * 2).order(ByteOrder.LITTLE_ENDIAN)
         repeat(frameCount) { frame ->
             val value = if (frame % 2 == 0) 8_192.toShort() else (-8_192).toShort()

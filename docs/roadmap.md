@@ -27,11 +27,17 @@
 
 ## Milestone 3 — DJ performance DSP
 
-- [ ] Stable three-band isolator, beat/phase tracking with confidence, beat repeat and macro scheduling.
-- [ ] Original build/break/release FX, editable combo presets and improved performance visualization.
+- [x] Stable three-band isolator, confidence-aware live onset/tempo and beat-phase tracking, beat repeat divisions 1/1 through 1/16, and beat-aware buildup scheduling.
+- [x] Original procedural buildup layer with filtered noise, a rising tone and an accelerating snare-like roll; 1/2/4/8-bar macros.
+- [x] Break FX (echo, reverb, gate, stutter, roll and reverse roll) plus echo out, vinyl brake and backspin release controls on the live-input path.
+- [x] Editable combo FX presets and a beat-phase visualizer.
+- [x] Per-pad waveform/trim preview, semitone pitch, reverse and 2/4/8-pad slices backed by shared sample ownership.
+- [x] Local scenes restore BPM, FX, bank and pad settings; route profiles resolve by exact current device labels and require explicit Start.
+- [ ] Verify phase tracking and macro timing on the Galaxy Tab A9+ and record evidence in `test-results.md`.
 
 ## Milestone 4 — production hardening
 
-- [ ] Adaptive input/output drift correction, extended lifecycle/stress review, accessibility and RX3 routing acceptance.
-- [ ] Documented round-trip latency and hardware acceptance on the target setup.
+- [x] Adaptive input/output drift correction with bounded ring occupancy feedback, callback-safe fractional interpolation, lifecycle race hardening and accessibility improvements.
+- [ ] RX3 routing acceptance on the target hardware; follow `hardware-test-plan.md` and record results.
+- [ ] Documented round-trip latency and full hardware acceptance on the target setup.
 - [x] Configure a user-owned signing key in encrypted GitHub repository secrets for signed releases.

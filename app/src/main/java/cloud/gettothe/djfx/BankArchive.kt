@@ -38,6 +38,7 @@ internal object BankArchive {
         safeBank.pads.forEach { pad ->
             val prefix = "pad.${pad.index}."
             properties.setProperty(prefix + "name", pad.name)
+            pad.sourceName?.let { properties.setProperty(prefix + "sourceName", it.take(128)) }
             properties.setProperty(prefix + "color", pad.colorArgb.toString())
             properties.setProperty(prefix + "gain", pad.gain.toString())
             properties.setProperty(prefix + "trimStart", pad.trimStart.toString())
@@ -49,6 +50,8 @@ internal object BankArchive {
             properties.setProperty(prefix + "chokeGroup", pad.chokeGroup.toString())
             properties.setProperty(prefix + "quantize", pad.quantize.name)
             properties.setProperty(prefix + "routeThroughFx", pad.routeThroughFx.toString())
+            properties.setProperty(prefix + "pitchSemitones", pad.pitchSemitones.toString())
+            properties.setProperty(prefix + "reverse", pad.reverse.toString())
             if (pad.sourceUri != null) properties.setProperty(prefix + "asset", assetPath(pad.index))
         }
         val manifest = ByteArrayOutputStream().use { buffer ->
@@ -99,6 +102,7 @@ internal object BankArchive {
                 val pad = PadInfo(
                     index = index,
                     name = required(props, prefix + "name"),
+                    sourceName = props.getProperty(prefix + "sourceName")?.take(128),
                     colorArgb = required(props, prefix + "color").toIntOrNull()
                         ?: throw IllegalArgumentException("Pad $index has an invalid color"),
                     gain = required(props, prefix + "gain").toFloatOrNull()
@@ -118,6 +122,8 @@ internal object BankArchive {
                     quantize = enumValue(required(props, prefix + "quantize"), QuantizeDivision.values()),
                     routeThroughFx = required(props, prefix + "routeThroughFx").toBooleanStrictOrNull()
                         ?: throw IllegalArgumentException("Pad $index has an invalid FX routing value"),
+                    pitchSemitones = props.getProperty(prefix + "pitchSemitones")?.toIntOrNull() ?: 0,
+                    reverse = props.getProperty(prefix + "reverse")?.toBooleanStrictOrNull() ?: false,
                 ).normalized()
                 pad to asset
             }

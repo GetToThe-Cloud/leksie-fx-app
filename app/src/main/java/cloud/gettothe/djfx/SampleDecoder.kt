@@ -10,7 +10,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.nio.ByteOrder
 
-internal data class DecodedSample(val name: String, val pcm48kStereo: FloatArray)
+internal data class DecodedSample(val name: String, val pcm48kStereo: FloatArray, val waveform: List<Float>)
 
 internal class SampleDecoder(context: Context) {
     private val context = context.applicationContext
@@ -43,19 +43,27 @@ internal class SampleDecoder(context: Context) {
                 }
             }
             require(trackIndex >= 0 && format != null) { "No audio track was found in this file" }
-            if (format.containsKey(MediaFormat.KEY_DURATION)) {
-                val durationUs = format.getLong(MediaFormat.KEY_DURATION)
-                require(durationUs <= maxDurationUs) { "Use an audio file of 10 seconds or less for this build" }
+            val declaredDurationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) {
+                format.getLong(MediaFormat.KEY_DURATION).takeIf { it > 0L }
+            } else null
+            require(declaredDurationUs == null || declaredDurationUs <= maxDurationUs) {
+                "Samples must be 2 minutes or shorter."
             }
             val sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             val sourceChannels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             require(sourceRate in 8_000..192_000 && sourceChannels in 1..8) { "Unsupported audio format" }
+            val estimatedSourceFrames = declaredDurationUs?.let { durationUs ->
+                kotlin.math.ceil(durationUs.toDouble() * sourceRate / 1_000_000.0).toLong() + sourceRate / 2L
+            } ?: sourceRate.toLong() * maxDurationSeconds
+            require(declaredDurationUs == null || estimatedSourceFrames <= maxSourceFrames) {
+                "Decoded audio exceeds the 48 MiB per-pad memory limit at this sample rate."
+            }
+            val sourceCapacityFrames = minOf(estimatedSourceFrames, maxSourceFrames).coerceAtLeast(1L).toInt()
             extractor.selectTrack(trackIndex)
             codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
             codec.configure(format, null, null, 0)
             codec.start()
 
-            val sourceCapacityFrames = sourceRate * maxDurationSeconds
             val decoded = FloatArray(sourceCapacityFrames * 2)
             val info = MediaCodec.BufferInfo()
             var decodedFrames = 0
@@ -122,7 +130,15 @@ internal class SampleDecoder(context: Context) {
                 }
             }
             require(decodedFrames > 0) { "The selected audio file contains no decodable audio" }
-            val targetFrames = maxOf(1, (decodedFrames.toDouble() * targetSampleRate / outputRate).toInt())
+            require(outputEnded) { "Decoded audio exceeds the 48 MiB per-pad source memory limit." }
+            val targetFramesLong = maxOf(
+                1L,
+                kotlin.math.ceil(decodedFrames.toDouble() * targetSampleRate / outputRate).toLong(),
+            )
+            require(targetFramesLong <= maxTargetFrames) {
+                "Resampled audio exceeds the 48 MiB per-pad memory limit."
+            }
+            val targetFrames = targetFramesLong.toInt()
             val output = FloatArray(targetFrames * 2)
             for (frame in 0 until targetFrames) {
                 val sourcePosition = frame.toDouble() * outputRate / targetSampleRate
@@ -135,7 +151,7 @@ internal class SampleDecoder(context: Context) {
                     output[frame * 2 + channel] = (a + (b - a) * fraction).coerceIn(-1f, 1f)
                 }
             }
-            return DecodedSample(displayName(uri), output)
+            return DecodedSample(displayName(uri), output, waveformEnvelope(output))
         } finally {
             try {
                 codec?.stop()
@@ -156,10 +172,30 @@ internal class SampleDecoder(context: Context) {
         }
     }
 
+    private fun waveformEnvelope(pcm: FloatArray): List<Float> {
+        val frames = pcm.size / 2
+        val bins = minOf(waveformBinCount, frames)
+        if (bins <= 0) return emptyList()
+        return List(bins) { bin ->
+            val start = bin * frames / bins
+            val end = maxOf(start + 1, (bin + 1) * frames / bins)
+            var peak = 0f
+            for (frame in start until end) {
+                peak = maxOf(peak, kotlin.math.abs(pcm[frame * 2]), kotlin.math.abs(pcm[frame * 2 + 1]))
+            }
+            peak.coerceIn(0f, 1f)
+        }
+    }
+
     private companion object {
         const val targetSampleRate = 48_000
-        const val maxDurationSeconds = 10
-        const val maxDurationUs = 10_000_000L
+        const val maxDurationSeconds = 120
+        const val maxDurationUs = maxDurationSeconds * 1_000_000L
+        const val maxSourcePcmBytes = 48L * 1024L * 1024L
+        const val maxTargetPcmBytes = 48L * 1024L * 1024L
+        const val maxSourceFrames = maxSourcePcmBytes / 8L
+        const val maxTargetFrames = maxTargetPcmBytes / 8L
         const val codecTimeoutUs = 10_000L
+        const val waveformBinCount = 128
     }
 }

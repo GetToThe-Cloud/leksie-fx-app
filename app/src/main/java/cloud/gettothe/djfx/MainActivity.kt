@@ -1,7 +1,9 @@
 package cloud.gettothe.djfx
 
+import cloud.gettothe.djfx.ui.theme.AppThemeMode
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -19,15 +21,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+internal val sampleAudioPickerMimeTypes = arrayOf("*/*")
 
 class MainActivity : ComponentActivity() {
     private lateinit var audioController: AudioController
+    private lateinit var sampleTransferServer: LocalSampleTransferServer
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         audioController = AudioController(this)
+        sampleTransferServer = LocalSampleTransferServer(this)
         setContent {
             val state by audioController.state.collectAsState()
+            val transferState by sampleTransferServer.state.collectAsState()
+            androidx.compose.runtime.SideEffect {
+                val light = state.themeMode == AppThemeMode.LIGHT
+                window.statusBarColor = AndroidColor.parseColor(if (light) "#F8FAFC" else "#0F1115")
+                window.navigationBarColor = AndroidColor.parseColor(if (light) "#F8FAFC" else "#0F1115")
+                WindowInsetsControllerCompat(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = light
+                    isAppearanceLightNavigationBars = light
+                }
+            }
             var sampleTarget by remember { mutableIntStateOf(state.selectedPad) }
             var sampleTargetBankId by remember { mutableStateOf(state.activeBankId) }
             var exportBankId by remember { mutableStateOf(state.activeBankId) }
@@ -54,7 +71,7 @@ class MainActivity : ComponentActivity() {
                     confirmButton = {
                         TextButton(onClick = {
                             confirmReplace = false
-                            audioPicker.launch(arrayOf("audio/*"))
+                            audioPicker.launch(sampleAudioPickerMimeTypes)
                         }) { Text("CHOOSE FILE") }
                     },
                     dismissButton = {
@@ -74,6 +91,9 @@ class MainActivity : ComponentActivity() {
 
             PerformanceScreen(
                 state = state,
+                transferState = transferState,
+                onStartTransfer = sampleTransferServer::start,
+                onStopTransfer = sampleTransferServer::stop,
                 onLiveStart = {
                     if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         audioController.startLive()
@@ -87,9 +107,31 @@ class MainActivity : ComponentActivity() {
                 onSelectOutput = audioController::selectOutput,
                 onEffect = audioController::setEffect,
                 onWet = audioController::setWet,
+                onFxAmount = audioController::setFxAmount,
+                onFeedback = audioController::setFeedback,
                 onCutoff = audioController::setCutoff,
                 onDelayBeats = audioController::setDelayBeats,
                 onBpm = audioController::setBpm,
+                onTapBpm = audioController::tapTempo,
+                onAutoTempo = audioController::useDetectedTempo,
+                onScaleTempo = audioController::scaleTempo,
+                onSetIsolator = audioController::setIsolator,
+                onSetBeatRepeat = audioController::setBeatRepeat,
+                onArmBuildup = audioController::armBuildup,
+                onCancelBuildup = audioController::cancelBuildup,
+                onSliceSamples = audioController::sliceSample,
+                onSetBreakFx = audioController::setBreakFx,
+                onReleaseFx = audioController::triggerRelease,
+                onApplyComboPreset = audioController::applyComboPreset,
+                onSaveComboPreset = audioController::saveComboPreset,
+                onUpdateComboPreset = audioController::updateComboPreset,
+                onDeleteComboPreset = audioController::deleteComboPreset,
+                onSaveScene = audioController::saveScene,
+                onApplyScene = audioController::applyScene,
+                onDeleteScene = audioController::deleteScene,
+                onSaveRouteProfile = audioController::saveRouteProfile,
+                onApplyRouteProfile = audioController::applyRouteProfile,
+                onDeleteRouteProfile = audioController::deleteRouteProfile,
                 onBypass = audioController::toggleBypass,
                 onPanic = audioController::togglePanicMute,
                 onSampleGain = audioController::setSampleGain,
@@ -103,10 +145,11 @@ class MainActivity : ComponentActivity() {
                     sampleTarget = index
                     val pad = state.banks.firstOrNull { it.id == bankId }?.pads?.getOrNull(index)
                     if (pad?.sourceUri != null) confirmReplace = true
-                    else audioPicker.launch(arrayOf("audio/*"))
+                    else audioPicker.launch(sampleAudioPickerMimeTypes)
                 },
                 onClearSample = audioController::clearPad,
                 onSetPage = audioController::selectPage,
+                onThemeMode = audioController::setThemeMode,
                 onSetPadLayout = audioController::setPadLayout,
                 onSetPadPage = audioController::setPadPage,
                 onSetEditMode = audioController::setEditMode,
@@ -129,10 +172,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         if (::audioController.isInitialized) audioController.stop()
+        if (::sampleTransferServer.isInitialized) sampleTransferServer.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
+        if (::sampleTransferServer.isInitialized) sampleTransferServer.close()
         if (::audioController.isInitialized) audioController.close()
         super.onDestroy()
     }

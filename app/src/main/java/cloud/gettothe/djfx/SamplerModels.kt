@@ -28,6 +28,7 @@ internal data class PadInfo(
     val loaded: Boolean = false,
     val loading: Boolean = false,
     val sourceUri: String? = null,
+    val sourceName: String? = null,
     val colorArgb: Int = PAD_COLORS[index.mod(PAD_COLORS.size)],
     val gain: Float = 1f,
     val trimStart: Float = 0f,
@@ -39,6 +40,9 @@ internal data class PadInfo(
     val chokeGroup: Int = 0,
     val quantize: QuantizeDivision = QuantizeDivision.IMMEDIATE,
     val routeThroughFx: Boolean = false,
+    val pitchSemitones: Int = 0,
+    val reverse: Boolean = false,
+    val waveform: List<Float> = emptyList(),
 ) {
     val missingSource: Boolean get() = sourceUri != null && !loaded && !loading
 
@@ -51,6 +55,8 @@ internal data class PadInfo(
         fadeInMs = fadeInMs.coerceIn(0, 1_000),
         fadeOutMs = fadeOutMs.coerceIn(0, 1_000),
         chokeGroup = chokeGroup.coerceIn(0, 8),
+        pitchSemitones = pitchSemitones.coerceIn(-12, 12),
+        waveform = waveform.take(128).map { it.takeIf(Float::isFinite)?.coerceIn(0f, 1f) ?: 0f },
     ).let { safe ->
         if (safe.trimEnd <= safe.trimStart) safe.copy(trimEnd = (safe.trimStart + 0.01f).coerceAtMost(1f)) else safe
     }
@@ -79,7 +85,12 @@ internal fun defaultBanks(): List<SamplerBank> = listOf(
 
 internal fun defaultPads(): List<PadInfo> = (0 until 16).map(::defaultPad)
 
-private fun defaultPad(index: Int): PadInfo = PadInfo(index, "PAD %02d".format(index + 1))
+private val QUICK_PAD_NAMES = listOf("HORN", "CLAP", "RISER", "JINGLE")
+
+private fun defaultPad(index: Int): PadInfo = PadInfo(
+    index,
+    QUICK_PAD_NAMES.getOrNull(index) ?: "PAD %02d".format(index + 1),
+)
 
 private val PAD_COLORS = intArrayOf(
     0xFF245B61.toInt(), 0xFF4A3F72.toInt(), 0xFF6B4828.toInt(), 0xFF53343D.toInt(),

@@ -17,6 +17,8 @@ class DspCore final {
 public:
     explicit DspCore(int sampleRate);
     void setParameters(FxType type, float wet, float cutoffHz, float delayMs) noexcept;
+    void setParameters(FxType type, float amount, float wet, float feedback,
+                       float cutoffHz, float delayMs) noexcept;
     void setBypass(bool bypassed) noexcept;
     void beginBlock() noexcept;
     StereoFrame process(float inputLeft, float inputRight) noexcept;
@@ -37,6 +39,10 @@ private:
     float hpPrevOutputRight_ = 0.0f;
     float currentWet_ = 0.0f;
     float targetWet_ = 0.0f;
+    float currentAmount_ = 1.0f;
+    float targetAmount_ = 1.0f;
+    float currentFeedback_ = 0.35f;
+    float targetFeedback_ = 0.35f;
     float lowAlpha_ = 0.0f;
     float highAlpha_ = 0.0f;
     float targetCutoffHz_ = 1200.0f;
@@ -44,6 +50,8 @@ private:
     FxType type_ = FxType::LowPass;
     std::atomic<int> requestedType_{static_cast<int>(FxType::LowPass)};
     std::atomic<float> requestedWet_{0.0f};
+    std::atomic<float> requestedAmount_{1.0f};
+    std::atomic<float> requestedFeedback_{0.35f};
     std::atomic<float> requestedCutoffHz_{1200.0f};
     std::atomic<float> requestedDelayMs_{375.0f};
     std::atomic<bool> requestedBypass_{true};
